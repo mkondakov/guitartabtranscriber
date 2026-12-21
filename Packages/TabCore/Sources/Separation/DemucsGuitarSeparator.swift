@@ -1,3 +1,4 @@
+import Accelerate
 import DemucsMLX
 import Foundation
 import TabCore
@@ -67,7 +68,8 @@ public final class DemucsGuitarSeparator: SourceSeparating, @unchecked Sendable 
         for stem in selected {
             for c in 0..<stem.channels {
                 let base = c * stem.frameCount
-                for i in 0..<min(frames, stem.frameCount) { channels[c][i] += stem.channelMajorSamples[base + i] }
+                let samples = stem.channelMajorSamples[base..<(base + min(frames, stem.frameCount))]
+                if samples.count == frames { channels[c] = vDSP.add(channels[c], samples) }
             }
         }
         return AudioSignal(channels: channels, sampleRate: Double(first.sampleRate))

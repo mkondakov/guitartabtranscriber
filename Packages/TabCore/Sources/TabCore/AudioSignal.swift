@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 /// Planar (non-interleaved) Float32 PCM audio held in memory.
@@ -24,12 +25,8 @@ public struct AudioSignal: Sendable, Equatable {
     /// Average of all channels.
     public func downmixedToMono() -> AudioSignal {
         guard channelCount > 1 else { return self }
-        var out = [Float](repeating: 0, count: frameCount)
-        let scale = 1 / Float(channelCount)
-        for channel in channels {
-            for i in 0..<frameCount { out[i] += channel[i] * scale }
-        }
-        return AudioSignal(mono: out, sampleRate: sampleRate)
+        let sum = channels.dropFirst().reduce(channels[0]) { vDSP.add($0, $1) }
+        return AudioSignal(mono: vDSP.multiply(1 / Float(channelCount), sum), sampleRate: sampleRate)
     }
 
     /// Duplicates a mono signal or downmixes a multichannel one to reach `count` channels.

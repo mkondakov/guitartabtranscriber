@@ -13,3 +13,4 @@ Local changes:
   its own name. MLX caches compiled kernels by name and frees the old pipeline when the source under a
   name changes, even if the GPU is still using it.
 - `DemucsSeparator.swift`: the model is loaded on the same serial queue that runs separation.
+- `DemucsSeparator.swift`, `SeparationEngine.swift`: stems and chunks are copied in bulk instead of per sample.

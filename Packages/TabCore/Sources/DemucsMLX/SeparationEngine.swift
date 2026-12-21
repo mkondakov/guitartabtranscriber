@@ -159,9 +159,7 @@ struct SeparationEngine {
             for c in 0..<channels {
                 let srcBase = c * frames + chunkOffset
                 let dstBase = c * segmentFrames
-                for t in 0..<chunkLength {
-                    chunk[dstBase + t] = mix[srcBase + t]
-                }
+                chunk.replaceSubrange(dstBase..<(dstBase + chunkLength), with: mix[srcBase..<(srcBase + chunkLength)])
             }
 
             if batchOffsets.isEmpty {

@@ -219,15 +219,9 @@ public final class DemucsSeparator: @unchecked Sendable {
 
         var stems: [String: DemucsAudio] = [:]
         for (sourceIndex, sourceName) in descriptor.sourceNames.enumerated() {
-            var sourceSamples = [Float](repeating: 0, count: descriptor.audioChannels * resampled.frames)
-
-            for c in 0..<descriptor.audioChannels {
-                let sourceBase = (sourceIndex * descriptor.audioChannels + c) * resampled.frames
-                let dstBase = c * resampled.frames
-                for t in 0..<resampled.frames {
-                    sourceSamples[dstBase + t] = stemsFlat[sourceBase + t]
-                }
-            }
+            // Channels of one source are contiguous: copy in bulk (a per-sample loop takes ~16 s in debug builds).
+            let stemLength = descriptor.audioChannels * resampled.frames
+            let sourceSamples = Array(stemsFlat[(sourceIndex * stemLength)..<((sourceIndex + 1) * stemLength)])
 
             stems[sourceName] = try DemucsAudio(
                 channelMajor: sourceSamples,
