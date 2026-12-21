@@ -1,3 +1,4 @@
+import Chords
 import Fingering
 import SwiftUI
 import TabCore
@@ -39,6 +40,16 @@ struct SettingsSection: View {
             }
             Stepper("Max stretch: \(model.arrangement.constraints.maxFretSpan) frets",
                     value: $model.arrangement.constraints.maxFretSpan, in: 2...7)
+
+            Toggle("Guess chords", isOn: $model.arrangement.chords.isEnabled)
+                .help("For songs built around chords: writes each chord and its shape above the tab, and fingers the notes from that shape.")
+            if model.arrangement.chords.isEnabled {
+                Picker("Chord changes", selection: $model.arrangement.chords.changeRate) {
+                    ForEach(ChordChangeRate.allCases) { Text($0.title).tag($0) }
+                }
+                .help("How often the chord may change. Lower it if embellishments show up as chords.")
+                .padding(.leading, 18)
+            }
 
             Toggle("Detect tempo", isOn: autoTempo)
             if let bpm = model.arrangement.bpm {

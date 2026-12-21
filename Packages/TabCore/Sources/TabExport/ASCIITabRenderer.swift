@@ -2,6 +2,7 @@ import Foundation
 import TabCore
 
 /// Renders a Tablature as classic ASCII tab, one column per grid step, bar lines per measure.
+/// Guessed chords, if any, go above the staff: the name, and the shape below it.
 public struct ASCIITabRenderer: Sendable {
     public var measuresPerLine: Int
     public var includeHeader: Bool
@@ -40,6 +41,7 @@ public struct ASCIITabRenderer: Sendable {
             }
         }
 
+        let chords = Dictionary(tab.chords.map { ($0.gridIndex, $0) }, uniquingKeysWith: { first, _ in first })
         let labels = instrument.tuning.stringLabels
         let labelWidth = labels.map(\.count).max() ?? 1
         let paddedLabels = labels.map { $0.padding(toLength: labelWidth, withPad: " ", startingAt: 0) }
@@ -48,8 +50,20 @@ public struct ASCIITabRenderer: Sendable {
         while measure <= lastMeasure {
             let lineMeasures = measure..<min(measure + measuresPerLine, lastMeasure + 1)
             var rows = paddedLabels.map { $0 + "|" }
+            var names = "", shapes = ""
             for m in lineMeasures {
                 for step in (m * spm)..<((m + 1) * spm) {
+                    if let chord = chords[step] {
+                        // Make room if the previous chord's label reaches this far.
+                        let taken = max(names.count, shapes.count)
+                        if taken > 0, taken >= rows[0].count {
+                            for s in 0..<stringCount { rows[s] += String(repeating: "-", count: taken + 1 - rows[s].count) }
+                        }
+                        let shape = chord.voicing?.description ?? ""
+                        let indent = rows[0].count + max(0, (shape.count - chord.name.count) / 2)
+                        names = names.padding(toLength: indent, withPad: " ", startingAt: 0) + chord.name
+                        if !shape.isEmpty { shapes = shapes.padding(toLength: rows[0].count, withPad: " ", startingAt: 0) + shape }
+                    }
                     let column = cells[step] ?? [:]
                     let width = column.values.map(\.count).max() ?? 1
                     for s in 0..<stringCount {
@@ -59,6 +73,8 @@ public struct ASCIITabRenderer: Sendable {
                 }
                 for s in 0..<stringCount { rows[s] += "|" }
             }
+            if !names.isEmpty { lines.append(names) }
+            if !shapes.isEmpty { lines.append(shapes) }
             lines.append(contentsOf: rows)
             lines.append("")
             measure = lineMeasures.upperBound

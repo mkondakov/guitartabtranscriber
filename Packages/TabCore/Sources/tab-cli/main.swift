@@ -1,4 +1,5 @@
 import AudioInput
+import Chords
 import Fingering
 import Foundation
 import Pipeline
@@ -21,6 +22,7 @@ usage: tab-cli <audio/video file | YouTube URL> [options]
   --anchor N          box start fret for fixedPosition (default 5)
   --tuning NAME       standard | dropD | halfStepDown | dadgad | openG | sevenString | bass
   --capo N            capo fret
+  --chords RATE       guess chords and write them above the tab: \(ChordChangeRate.allCases.map(\.rawValue).joined(separator: " | "))
   --models DIR        models directory (default: ~/Library/Application Support/GuitarTabTranscriber/Models)
   --out DIR           write tab.txt, tab.mid, tab.musicxml (and guitar.wav, synth.wav, check-mix.wav) here
   --playback-check    play original + tab synth through the audio engine for 3 s at 75% speed and report clock accuracy
@@ -66,6 +68,10 @@ while !arguments.isEmpty {
         guard let tuning = tunings[name] else { fatalError("unknown tuning \(name)") }
         options.arrangement.instrument.tuning = tuning
     case "--capo": options.arrangement.instrument.capo = Int(value(flag)) ?? 0
+    case "--chords":
+        let name = value(flag)
+        guard let rate = ChordChangeRate(rawValue: name) else { fatalError("unknown chord rate \(name)") }
+        options.arrangement.chords = ChordSettings(isEnabled: true, changeRate: rate)
     case "--models": modelsDir = URL(fileURLWithPath: value(flag), isDirectory: true)
     case "--out": outDir = URL(fileURLWithPath: value(flag), isDirectory: true)
     case "--playback-check": playbackCheck = true

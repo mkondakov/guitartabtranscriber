@@ -7,6 +7,8 @@ public struct FingeringOptimizer: Sendable {
     public var instrument: Instrument
     public var costModel: any FingeringCostModel
     public var constraints: FingeringConstraints
+    /// Reward for each note played inside the held chord shape.
+    public var chordShapeBonus = 10.0
 
     public init(instrument: Instrument, costModel: any FingeringCostModel, constraints: FingeringConstraints = FingeringConstraints()) {
         self.instrument = instrument
@@ -25,8 +27,16 @@ public struct FingeringOptimizer: Sendable {
         public var totalCost: Double
     }
 
-    /// - Parameter slices: groups of simultaneous notes, in time order.
-    public func solve(_ slices: [NoteGrouper.Slice]) -> Result {
+    /// - Parameters:
+    ///   - slices: groups of simultaneous notes, in time order.
+    ///   - preferred: positions of the chord shape held during each slice (empty array = no chords).
+    public func solve(_ slices: [NoteGrouper.Slice], preferred: [Set<TabPosition>] = []) -> Result {
+        func cost(of shape: ChordShape, inSlice index: Int) -> Double {
+            let own = costModel.shapeCost(shape)
+            guard !preferred.isEmpty, !preferred[index].isEmpty else { return own }
+            return own - chordShapeBonus * Double(shape.positions.count { preferred[index].contains($0) })
+        }
+
         var candidates: [[ChordShape]] = []
         var kept: [[NoteEvent]] = []
         var dropped: [NoteEvent] = []
@@ -38,7 +48,7 @@ public struct FingeringOptimizer: Sendable {
             dropped += lost
             guard !shapes.isEmpty else { continue }
             let ranked = shapes
-                .map { ($0, costModel.shapeCost($0)) }
+                .map { ($0, cost(of: $0, inSlice: sliceIndex)) }
                 .sorted { $0.1 < $1.1 }
                 .prefix(constraints.maxCandidatesPerSlice)
                 .map(\.0)
@@ -53,7 +63,7 @@ public struct FingeringOptimizer: Sendable {
 
         // Viterbi. Each state also remembers the hand position of its best path, so open-string
         // shapes (which have no position of their own) don't let the hand "teleport".
-        var cost = candidates[0].map { costModel.shapeCost($0) }
+        var total = candidates[0].map { cost(of: $0, inSlice: sliceIndices[0]) }
         var hand: [Double?] = candidates[0].map(\.centroid)
         var back: [[Int]] = [Array(repeating: -1, count: candidates[0].count)]
         for i in 1..<candidates.count {
@@ -62,23 +72,23 @@ public struct FingeringOptimizer: Sendable {
             var nextHand = [Double?](repeating: nil, count: candidates[i].count)
             var pointers = [Int](repeating: 0, count: candidates[i].count)
             for (j, shape) in candidates[i].enumerated() {
-                let own = costModel.shapeCost(shape)
+                let own = cost(of: shape, inSlice: sliceIndices[i])
                 for k in candidates[i - 1].indices {
-                    let total = cost[k] + costModel.transitionCost(fromHandPosition: hand[k], to: shape, timeGap: gap) + own
-                    if total < next[j] {
-                        next[j] = total
+                    let candidate = total[k] + costModel.transitionCost(fromHandPosition: hand[k], to: shape, timeGap: gap) + own
+                    if candidate < next[j] {
+                        next[j] = candidate
                         pointers[j] = k
                         nextHand[j] = shape.centroid ?? hand[k]
                     }
                 }
             }
-            cost = next
+            total = next
             hand = nextHand
             back.append(pointers)
         }
 
-        var index = cost.indices.min { cost[$0] < cost[$1] }!
-        let total = cost[index]
+        var index = total.indices.min { total[$0] < total[$1] }!
+        let totalCost = total[index]
         var path = [Int](repeating: 0, count: candidates.count)
         for i in stride(from: candidates.count - 1, through: 0, by: -1) {
             path[i] = index
@@ -89,7 +99,7 @@ public struct FingeringOptimizer: Sendable {
             keptNotes: kept,
             sliceIndices: sliceIndices,
             droppedNotes: dropped,
-            totalCost: total
+            totalCost: totalCost
         )
     }
 

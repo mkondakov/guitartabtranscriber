@@ -17,7 +17,8 @@ struct TabTimelineView: View {
     @State private var zoom: CGFloat = 140
 
     private var layout: TimelineLayout {
-        TimelineLayout(duration: max(player.duration, player.noteIndex.endTime), stringCount: player.stringCount, pixelsPerSecond: zoom)
+        TimelineLayout(duration: max(player.duration, player.noteIndex.endTime), stringCount: player.stringCount, pixelsPerSecond: zoom,
+                       topInset: player.chords.isEmpty ? 26 : TimelineLayout.chordTopInset)
     }
 
     var body: some View {
@@ -41,7 +42,7 @@ struct TabTimelineView: View {
                 TimelineView(.animation(paused: !player.isPlaying)) { context in
                     let now = player.currentTime
                     TimelineCanvas(layout: layout, offset: offset, now: now, notes: player.noteIndex, grid: player.grid,
-                                   stringLabels: player.stringLabels, loop: player.loop, selection: dragRegion)
+                                   stringLabels: player.stringLabels, loop: player.loop, selection: dragRegion, chords: player.chords)
                         .onChange(of: context.date) { follow(now: player.currentTime) }
                 }
             }
@@ -115,6 +116,7 @@ struct TimelineCanvas: View {
     let stringLabels: [String]
     let loop: ClosedRange<TimeInterval>?
     let selection: ClosedRange<TimeInterval>?
+    var chords: [ChordSpan] = []
 
     var body: some View {
         Canvas { ctx, size in draw(in: &ctx, size: size, now: now) }
@@ -146,6 +148,21 @@ struct TimelineCanvas: View {
                 if let m = line.measure {
                     ctx.draw(Text("\(m)").font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: x + 3, y: 8), anchor: .leading)
                 }
+            }
+        }
+
+        // Guessed chords: name with the shape below it, the current one highlighted.
+        for (i, chord) in chords.enumerated() where chord.start <= visible.upperBound && chord.end >= visible.lowerBound {
+            let x = sx(chord.start)
+            let room = i + 1 < chords.count ? sx(chords[i + 1].start) - x : .infinity
+            let isCurrent = chord.start <= now && now < chord.end
+            let color: Color = isCurrent ? .accentColor : .primary
+            guard room >= 18 else { continue }
+            ctx.draw(Text(chord.name).font(.system(size: 14, weight: .bold)).foregroundStyle(color),
+                     at: CGPoint(x: x, y: 24), anchor: .leading)
+            if let shape = chord.voicing?.description, room >= CGFloat(shape.count) * 7 + 4 {
+                ctx.draw(Text(shape).font(.system(size: 11, design: .monospaced)).foregroundStyle(isCurrent ? color : .secondary),
+                         at: CGPoint(x: x, y: 40), anchor: .leading)
             }
         }
 

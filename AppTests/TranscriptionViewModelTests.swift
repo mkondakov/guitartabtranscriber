@@ -59,6 +59,24 @@ private struct ScriptedTranscriber: NoteTranscribing {
         #expect(model.suggestedBaseName == "song")
     }
 
+    @Test func chordGuessingIsOptionalAndNeedsNoRerun() async throws {
+        let model = makeModel()
+        model.selectFile(URL(fileURLWithPath: "/tmp/song.wav"))
+        model.start()
+        await waitForCompletion(model)
+        #expect(model.tablature?.chords.isEmpty == true)
+        #expect(model.player.chords.isEmpty)
+
+        model.arrangement.chords.isEnabled = true
+        #expect(model.tablature?.chords.first?.name == "Em")
+        #expect(model.player.chords.first?.voicing?.description == "022000")
+        #expect(model.tabText.contains("022000"))
+
+        model.arrangement.chords.isEnabled = false
+        #expect(model.player.chords.isEmpty)
+        #expect(!model.tabText.contains("022000"))
+    }
+
     @Test func youtubeLinkValidation() {
         let model = makeModel()
         #expect(!model.useYouTubeLink("not a link"))

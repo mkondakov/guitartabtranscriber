@@ -1,3 +1,4 @@
+import Chords
 import Foundation
 import TabCore
 
@@ -17,6 +18,8 @@ public struct ArrangementSettings: Hashable, Sendable, Codable {
     public var minimumAmplitude: Float = 0
     /// Notes shorter than this are ignored (seconds).
     public var minimumDuration: TimeInterval = 0
+    /// Optional chord guessing (off by default).
+    public var chords = ChordSettings()
 
     public init() {}
 }
@@ -49,13 +52,28 @@ public enum TabArranger {
             costModel: settings.strategy.costModel(anchorFret: settings.anchorFret),
             constraints: settings.constraints
         )
-        let solution = optimizer.solve(slices)
+        let chords = ChordAnnotator.annotate(
+            filtered, grid: grid, instrument: settings.instrument, settings: settings.chords,
+            preferredFret: settings.strategy == .fixedPosition ? settings.anchorFret : nil)
+        let solution = optimizer.solve(slices, preferred: preferredPositions(slices, chords: chords, grid: grid))
 
         let events = solution.sliceIndices.indices.map { i in
             let slice = slices[solution.sliceIndices[i]]
             let tabNotes = zip(solution.keptNotes[i], solution.shapes[i].positions).map { TabNote(note: $0, position: $1) }
             return TabEvent(time: slice.time, gridIndex: slice.gridIndex, notes: tabNotes)
         }
-        return Tablature(instrument: settings.instrument, grid: grid, events: events, droppedNotes: solution.droppedNotes)
+        return Tablature(instrument: settings.instrument, grid: grid, events: events, droppedNotes: solution.droppedNotes, chords: chords)
+    }
+
+    /// Positions of the chord held during each slice, so the tab agrees with the chord shapes.
+    private static func preferredPositions(_ slices: [NoteGrouper.Slice], chords: [ChordSpan], grid: BeatGrid) -> [Set<TabPosition>] {
+        guard !chords.isEmpty else { return [] }
+        var current = -1
+        return slices.map { slice in
+            while current + 1 < chords.count, chords[current + 1].gridIndex <= slice.gridIndex { current += 1 }
+            guard current >= 0, let voicing = chords[current].voicing else { return [] }
+            let end = grid.gridIndex(for: chords[current].end + grid.stepDuration / 2)
+            return slice.gridIndex < end ? Set(voicing.positions) : []
+        }
     }
 }

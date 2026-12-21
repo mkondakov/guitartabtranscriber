@@ -55,14 +55,30 @@ public struct MusicXMLWriter: Sendable {
             let end = start + spm
             let inMeasure = events.filter { $0.gridIndex >= start && $0.gridIndex < end }
             var cursor = start
+            // Chord symbols due before `limit`, placed relative to the current position.
+            var pending = tab.chords.filter { $0.gridIndex >= start && $0.gridIndex < end }[...]
+            func harmonies(before limit: Int) -> String {
+                var out = ""
+                while let span = pending.first, span.gridIndex < limit {
+                    out += harmony(span, offset: span.gridIndex - cursor)
+                    pending.removeFirst()
+                }
+                return out
+            }
             for (i, event) in inMeasure.enumerated() {
-                if event.gridIndex > cursor { xml += rests(event.gridIndex - cursor, divisions: divisions) }
+                if event.gridIndex > cursor {
+                    xml += harmonies(before: event.gridIndex)
+                    xml += rests(event.gridIndex - cursor, divisions: divisions)
+                    cursor = event.gridIndex
+                }
                 let nextStart = i + 1 < inMeasure.count ? inMeasure[i + 1].gridIndex : end
                 let ownLength = event.notes.map { grid.quantizedSteps(forDuration: $0.note.duration) }.max() ?? 1
                 let length = max(1, min(nextStart - event.gridIndex, ownLength))
+                xml += harmonies(before: event.gridIndex + length)
                 xml += chord(event, steps: length, divisions: divisions)
                 cursor = event.gridIndex + length
             }
+            xml += harmonies(before: end)
             if cursor < end { xml += rests(end - cursor, divisions: divisions) }
             xml += "    </measure>\n"
         }
@@ -71,6 +87,42 @@ public struct MusicXMLWriter: Sendable {
     }
 
     // MARK: - Pieces
+
+    /// A chord symbol (as it sounds, like the notes) with its fretboard diagram.
+    private func harmony(_ span: ChordSpan, offset: Int) -> String {
+        let (step, alter) = span.chord.rootSpelling
+        var out = "      <harmony placement=\"above\">\n        <root><root-step>\(step)</root-step>"
+        if alter != 0 { out += "<root-alter>\(alter)</root-alter>" }
+        out += "</root>\n        <kind text=\"\(span.chord.quality.suffix)\">\(Self.kind(span.chord.quality))</kind>\n"
+        if let voicing = span.voicing {
+            let frets = voicing.frets.compactMap { $0 }
+            let first = (frets.max() ?? 0) <= 4 ? 1 : max(1, voicing.lowestFret)
+            out += "        <frame><frame-strings>\(voicing.frets.count)</frame-strings><frame-frets>\(max(4, (frets.max() ?? 0) - first + 1))</frame-frets>"
+            if first > 1 { out += "<first-fret>\(first)</first-fret>" }
+            for position in voicing.positions.reversed() {
+                out += "<frame-note><string>\(position.string + 1)</string><fret>\(position.fret)</fret></frame-note>"
+            }
+            out += "</frame>\n"
+        }
+        if offset != 0 { out += "        <offset>\(offset)</offset>\n" }
+        return out + "      </harmony>\n"
+    }
+
+    static func kind(_ quality: ChordQuality) -> String {
+        switch quality {
+        case .major: "major"
+        case .minor: "minor"
+        case .dominant7: "dominant"
+        case .major7: "major-seventh"
+        case .minor7: "minor-seventh"
+        case .sus2: "suspended-second"
+        case .sus4: "suspended-fourth"
+        case .power: "power"
+        case .diminished: "diminished"
+        case .halfDiminished: "half-diminished"
+        case .augmented: "augmented"
+        }
+    }
 
     private func chord(_ event: TabEvent, steps: Int, divisions: Int) -> String {
         let pieces = Self.split(steps, divisions: divisions)

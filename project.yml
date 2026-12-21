@@ -26,6 +26,8 @@ targets:
       - package: TabCore
         product: Fingering
       - package: TabCore
+        product: Chords
+      - package: TabCore
         product: TabExport
       - package: TabCore
         product: YouTubeSource

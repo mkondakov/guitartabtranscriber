@@ -28,6 +28,8 @@ final class PlayerViewModel {
     private(set) var displayTime: TimeInterval = 0
     private(set) var loop: ClosedRange<TimeInterval>?
     private(set) var noteIndex = NoteTimeIndex(notes: [])
+    /// Guessed chords of the current tab (empty when chord guessing is off).
+    private(set) var chords: [ChordSpan] = []
     private(set) var grid: BeatGrid?
     private(set) var stringCount = 6
     private(set) var stringLabels: [String] = Tuning.standard.stringLabels
@@ -81,6 +83,7 @@ final class PlayerViewModel {
         availableTracks = []
         isLoaded = false
         noteIndex = NoteTimeIndex(notes: [])
+        chords = []
         loop = nil
         session.setLoop(nil)
         displayTime = 0
@@ -123,6 +126,7 @@ final class PlayerViewModel {
     func updateTablature(_ tab: Tablature) {
         lastTablature = tab
         noteIndex = NoteTimeIndex(tablature: tab)
+        chords = tab.chords
         grid = tab.grid
         stringCount = tab.instrument.tuning.stringCount
         stringLabels = tab.instrument.tuning.stringLabels

@@ -9,7 +9,7 @@ import PackageDescription
 //             ├─> YouTubeSource ───> AudioInput, YouTubeKit
 //             ├─> Separation ──────> DemucsMLX (vendored) ──> mlx-swift
 //             ├─> Transcription ───> TabCore (+ Core ML)
-//             ├─> Fingering ───────> TabCore
+//             ├─> Fingering ───────> Chords ──> TabCore
 //             └─> TabExport ───────> TabCore
 //   Playback ──> TabCore (+ AVFoundation)   used by the app for synced playback
 //
@@ -24,6 +24,7 @@ let package = Package(
         .library(name: "YouTubeSource", targets: ["YouTubeSource"]),
         .library(name: "Transcription", targets: ["Transcription"]),
         .library(name: "Separation", targets: ["Separation"]),
+        .library(name: "Chords", targets: ["Chords"]),
         .library(name: "Fingering", targets: ["Fingering"]),
         .library(name: "TabExport", targets: ["TabExport"]),
         .library(name: "Pipeline", targets: ["Pipeline"]),
@@ -52,19 +53,21 @@ let package = Package(
             exclude: ["LICENSE", "VENDORED.md"]
         ),
         .target(name: "Separation", dependencies: ["TabCore", "DemucsMLX"]),
-        .target(name: "Fingering", dependencies: ["TabCore"]),
+        .target(name: "Chords", dependencies: ["TabCore"]),
+        .target(name: "Fingering", dependencies: ["TabCore", "Chords"]),
         .target(name: "TabExport", dependencies: ["TabCore"]),
         .target(
             name: "Pipeline",
             dependencies: ["TabCore", "AudioInput", "YouTubeSource", "Transcription", "Separation", "Fingering", "TabExport"]
         ),
         .target(name: "Playback", dependencies: ["TabCore"]),
-        .executableTarget(name: "tab-cli", dependencies: ["Pipeline", "Playback", "AudioInput"]),
+        .executableTarget(name: "tab-cli", dependencies: ["Pipeline", "Playback", "AudioInput", "Chords"]),
 
         .testTarget(name: "TabCoreTests", dependencies: ["TabCore"]),
         .testTarget(name: "AudioInputTests", dependencies: ["AudioInput"]),
         .testTarget(name: "TranscriptionTests", dependencies: ["Transcription", "AudioInput"]),
         .testTarget(name: "FingeringTests", dependencies: ["Fingering"]),
+        .testTarget(name: "ChordsTests", dependencies: ["Chords", "Fingering"]),
         .testTarget(name: "TabExportTests", dependencies: ["TabExport"]),
         .testTarget(name: "PipelineTests", dependencies: ["Pipeline", "YouTubeSource"]),
         .testTarget(name: "YouTubeSourceTests", dependencies: ["YouTubeSource"]),

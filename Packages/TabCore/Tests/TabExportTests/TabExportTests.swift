@@ -167,3 +167,47 @@ private struct ParsedMIDI {
         #expect(MusicXMLWriter.spell(40) == ("E", 0, 2))
     }
 }
+
+@Suite struct ChordExportTests {
+    private let tab: Tablature = {
+        let grid = BeatGrid(bpm: 120)
+        let voicing = ChordVoicing(frets: [0, 1, 2, 2, 0, nil])
+        let notes = [0.0, 1.0].map { t in
+            TabEvent(time: t, gridIndex: grid.gridIndex(for: t), notes: [TabNote(note: NoteEvent(start: t, end: t + 0.5, pitch: 45), position: TabPosition(string: 4, fret: 0))])
+        }
+        return Tablature(instrument: Instrument(), grid: grid, events: notes, chords: [
+            ChordSpan(start: 0, end: 1, gridIndex: 0, chord: Chord(root: 9, quality: .minor), voicing: voicing),
+            ChordSpan(start: 1.5, end: 2, gridIndex: 12, chord: Chord(root: 10, quality: .major), voicing: nil),
+        ])
+    }()
+
+    @Test func asciiPutsNameAndShapeAboveTheBeat() {
+        let lines = ASCIITabRenderer(includeHeader: false).render(tab).components(separatedBy: "\n")
+        #expect(lines[0] == "    Am                    Bb")
+        #expect(lines[1] == "  x02210")
+        #expect(lines[2].hasPrefix("e|") || lines[2].hasPrefix("E|"))
+        #expect(lines.count == 10)
+    }
+
+    @Test func asciiMakesRoomForCloseChords() {
+        var close = tab
+        close.chords[1].gridIndex = 1
+        let lines = ASCIITabRenderer(includeHeader: false).render(close).components(separatedBy: "\n")
+        #expect(lines[0] == "    Am   Bb")
+        #expect(Set(lines[2..<8].map(\.count)).count == 1)
+    }
+
+    @Test func midiHasMarkers() {
+        let bytes = [UInt8](MIDIFileWriter().data(for: tab))
+        let marker: [UInt8] = [0xFF, 0x06, 2] + Array("Am".utf8)
+        #expect(bytes.indices.contains { Array(bytes[$0...].prefix(marker.count)) == marker })
+    }
+
+    @Test func musicXMLHasChordSymbols() throws {
+        let xml = MusicXMLWriter().document(for: tab)
+        #expect(xml.contains("<root-step>A</root-step></root>\n        <kind text=\"m\">minor</kind>"))
+        #expect(xml.contains("<frame-note><string>5</string><fret>0</fret></frame-note><frame-note><string>4</string><fret>2</fret></frame-note>"))
+        #expect(xml.contains("<root-step>B</root-step><root-alter>-1</root-alter>"))
+        #expect(throws: Never.self) { try XMLDocument(xmlString: xml, options: .nodeLoadExternalEntitiesNever) }
+    }
+}

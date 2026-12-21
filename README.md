@@ -22,6 +22,17 @@ open GuitarTabTranscriber.xcodeproj # build & run the GuitarTabTranscriber schem
 
 Requirements: Apple Silicon Mac, macOS 15+, Xcode 16+ (tested with Xcode 27.2), [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
+### Chord guessing (optional)
+
+Turn on **Guess chords** in the settings (CLI: `--chords perBar|perHalfBar|perBeat`) for songs built around chords. Each chord and its shape go above the tab, lowest string first, `x` = not played:
+
+```
+    Am
+  x02210
+```
+
+The notes are then fingered from that shape. Names are relative to the capo, like the fret numbers; MIDI markers and MusicXML chord symbols use the sounding chord. It works from the detected notes, so check the result by ear. It doesn't write slash chords or ninths, and the bar lines come from a single estimated tempo.
+
 The app icon is drawn in code: edit `scripts/make_icon.swift`, then run `swift scripts/make_icon.swift`.
 
 Command-line version of the same pipeline (useful for batch runs and debugging):
@@ -60,6 +71,7 @@ The app target is a thin SwiftUI/MVVM layer. Everything else lives in the local 
 |---|---|---|
 | `TabCore` | Core types (`AudioSignal`, `NoteEvent`, `Tuning`/`Instrument`, `Tablature`), beat grid, tempo estimation, chord grouping, stage protocols (`AudioLoading`, `SourceSeparating`, `NoteTranscribing`) | – |
 | `AudioInput` | `MediaDecoder`: any AVFoundation file (wav/mp3/m4a/flac/aiff/mp4/mov…) → Float PCM at the requested rate/channels; `Resampler` (AVAudioConverter); `WAVWriter` | AVFoundation |
+| `Chords` | `ChordDetector` (dynamic programming over beats: chord tones, bass, cost per change), `VoicingLibrary` (open and barre shapes, search for other tunings), `ChordAnnotator` | – |
 | `YouTubeSource` | `YouTubeAudioLoader`: best audio-only m4a stream, local extraction only (YouTubeKit's remote fallback is off), cached per video ID | YouTubeKit |
 | `Separation` | `DemucsGuitarSeparator`: HT-Demucs 6-stem → `guitar` stem (optionally + `other`), cancellable, with progress | DemucsMLX (vendored) → mlx-swift |
 | `DemucsMLX` | Vendored copy of [demucs-mlx-swift](https://github.com/kylehowells/demucs-mlx-swift) (MIT), with the Hugging Face download code removed so it needs only mlx-swift. See `Sources/DemucsMLX/VENDORED.md` | mlx-swift |
@@ -97,8 +109,8 @@ Third-party Swift packages: `mlx-swift` (MIT, Apple) and `YouTubeKit` (MIT). Not
 ## Tests
 
 ```bash
-cd Packages/TabCore && swift test                                   # 91 package tests (Swift Testing)
-xcodebuild -project GuitarTabTranscriber.xcodeproj -scheme GuitarTabTranscriber -destination 'platform=macOS' test   # 9 app tests
+cd Packages/TabCore && swift test                                   # 111 package tests (Swift Testing)
+xcodebuild -project GuitarTabTranscriber.xcodeproj -scheme GuitarTabTranscriber -destination 'platform=macOS' test   # 10 app tests
 ```
 
 What the tests cover:
@@ -110,6 +122,7 @@ What the tests cover:
 - ASCII, MIDI and MusicXML export, with MIDI parsed back and MusicXML checked via XPath.
 - Pipeline orchestration with fake stages: stage order, skipping separation, cancellation.
 - GPU lifetime: the app tests run the real Demucs model with Metal API validation on, including cancel mid-separation and restart (skipped if the models aren't installed).
+- Chords: every chord type, progressions, arpeggios, embellishments, shapes in six tunings/capos, and all exports.
 - YouTube: link normalization (watch, youtu.be, shorts, embed, live, music; playlist and time parameters dropped) and the chunked downloader against an in-memory server (chunks, progress, retries, refusals). Live YouTube access is not covered by tests.
 - The app's view model: running, re-arranging and exporting.
 - Playback: mixing, gain and mute, sample-accurate loop wrap, end of media, clamping, sounding-note lookup, synth event ordering, timeline geometry and hit testing, follow-scroll, real synth rendering (silence before the first note, sound at each note), and the session's transport state.

@@ -48,12 +48,15 @@ public struct Tablature: Hashable, Sendable, Codable {
     public var events: [TabEvent]
     /// Notes that could not be placed on the instrument (out of range, or too many simultaneous notes).
     public var droppedNotes: [NoteEvent]
+    /// Guessed chords in time order; empty unless chord guessing is on.
+    public var chords: [ChordSpan]
 
-    public init(instrument: Instrument, grid: BeatGrid, events: [TabEvent], droppedNotes: [NoteEvent] = []) {
+    public init(instrument: Instrument, grid: BeatGrid, events: [TabEvent], droppedNotes: [NoteEvent] = [], chords: [ChordSpan] = []) {
         self.instrument = instrument
         self.grid = grid
         self.events = events
         self.droppedNotes = droppedNotes
+        self.chords = chords
     }
 
     public var allNotes: [TabNote] { events.flatMap(\.notes) }

@@ -16,12 +16,15 @@ import Testing
         } + [40, 47, 52, 55, 59, 64].map { NoteEvent(start: 2.7, end: 3.8, pitch: $0) }
         var settings = ArrangementSettings()
         settings.bpm = 100
+        settings.chords.isEnabled = true
+        settings.chords.changeRate = .perBar
         let tab = TabArranger.arrange(notes, settings: settings)
         let index = NoteTimeIndex(tablature: tab)
-        let layout = TimelineLayout(duration: 4.5, stringCount: 6, pixelsPerSecond: 180)
+        let layout = TimelineLayout(duration: 4.5, stringCount: 6, pixelsPerSecond: 180, topInset: TimelineLayout.chordTopInset)
+        #expect(tab.chords.contains { $0.name == "Em" && $0.voicing?.description == "022000" })
 
         let view = TimelineCanvas(layout: layout, offset: 0, now: 2.9, notes: index, grid: tab.grid,
-                                  stringLabels: Tuning.standard.stringLabels, loop: 0.9...1.8, selection: nil)
+                                  stringLabels: Tuning.standard.stringLabels, loop: 0.9...1.8, selection: nil, chords: tab.chords)
             .frame(width: 860, height: layout.height + 14)
             .background(Color.white)
             .environment(\.colorScheme, .light)

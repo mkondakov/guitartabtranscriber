@@ -15,7 +15,8 @@ public struct MIDIFileWriter: Sendable {
     /// - Parameters:
     ///   - grid: tempo/time signature; times are written relative to `grid.offset`.
     ///   - quantize: snap note starts and lengths to the grid.
-    public func data(notes: [NoteEvent], grid: BeatGrid, quantize: Bool = false) -> Data {
+    ///   - chords: written as marker events with the sounding chord name.
+    public func data(notes: [NoteEvent], grid: BeatGrid, quantize: Bool = false, chords: [ChordSpan] = []) -> Data {
         let secondsPerTick = 60 / grid.bpm / Double(ticksPerQuarter)
         func ticks(_ seconds: TimeInterval) -> Int { max(0, Int(((seconds - grid.offset) / secondsPerTick).rounded())) }
 
@@ -33,6 +34,11 @@ public struct MIDIFileWriter: Sendable {
             let pitch = UInt8(clamping: max(0, min(127, note.pitch)))
             messages.append(Message(tick: on, order: 1, bytes: [0x90, pitch, UInt8(note.velocity)]))
             messages.append(Message(tick: off, order: 0, bytes: [0x80, pitch, 0]))
+        }
+        for span in chords {
+            let time = quantize ? grid.time(forGridIndex: span.gridIndex) : span.start
+            let text = Array(span.chord.name.utf8)
+            messages.append(Message(tick: ticks(time), order: -1, bytes: [0xFF, 0x06] + Self.variableLength(text.count) + text))
         }
         // Note-offs before note-ons at the same tick so repeated notes retrigger.
         messages.sort { ($0.tick, $0.order) < ($1.tick, $1.order) }
@@ -60,7 +66,7 @@ public struct MIDIFileWriter: Sendable {
     }
 
     public func data(for tab: Tablature, quantize: Bool = true) -> Data {
-        data(notes: tab.allNotes.map(\.note), grid: tab.grid, quantize: quantize)
+        data(notes: tab.allNotes.map(\.note), grid: tab.grid, quantize: quantize, chords: tab.chords)
     }
 
     static func variableLength(_ value: Int) -> [UInt8] {

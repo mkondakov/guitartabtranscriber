@@ -36,6 +36,9 @@ public struct TimelineLayout: Equatable, Sendable {
         max(0, min(duration, TimeInterval((x - leadingInset) / pixelsPerSecond)))
     }
 
+    /// Extra room above the staff for chord names and shapes.
+    public static let chordTopInset: CGFloat = 62
+
     public func y(forString string: Int) -> CGFloat { topInset + CGFloat(string) * stringSpacing }
 
     /// Nearest string to a y coordinate, nil if outside the staff by more than half a spacing.
