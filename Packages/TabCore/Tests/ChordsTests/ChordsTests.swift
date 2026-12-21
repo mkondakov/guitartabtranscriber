@@ -147,6 +147,14 @@ private func names(_ notes: [NoteEvent], _ rate: ChordChangeRate = .perHalfBar) 
         })
     }
 
+    /// G over an open D that the thumb keeps playing.
+    @Test func namesTheOpenStringPedal() {
+        let events = [event(0, [(4, 0), (2, 3)]), event(2, [(3, 0)]), event(4, [(1, 3)]), event(6, [(3, 0)]), event(8, [(4, 0), (2, 3)])]
+        let span = ChordSpan(start: 0, end: 4, gridIndex: 0, chord: Chord(root: 7, quality: .major), voicing: nil)
+        let shown = PlayedShapes(instrument: Instrument(), grid: grid).apply(to: [span], events: events)
+        #expect(shown.map(\.name) == ["G/D"])
+    }
+
     /// Open D with B3, then G5 B6 e5: the Dm7 is held as xx0565, not as the open xx0211.
     @Test func showsTheShapeTheTabPlays() {
         let grip = [(1, 5), (2, 6), (3, 5)], thumb = [(2, 3), (4, 0)]

@@ -25,6 +25,7 @@ usage: tab-cli <audio/video file | YouTube URL> [options]
   --capo N            capo fret
   --chords RATE       guess chords and write them above the tab: \(ChordChangeRate.allCases.map(\.rawValue).joined(separator: " | "))
   --simplify          leave out lone notes unrealistically far from the hand position
+  --even-picking      write a steady pattern: the main note of each eighth, plus the bass
   --max-jump N        largest jump to a lone note that --simplify keeps, in frets (default 8)
   --models DIR        models directory (default: ~/Library/Application Support/GuitarTabTranscriber/Models)
   --out DIR           write tab.txt, tab.mid, tab.musicxml (and guitar.wav, synth.wav, check-mix.wav) here
@@ -77,6 +78,7 @@ while !arguments.isEmpty {
         guard let rate = ChordChangeRate(rawValue: name) else { fatalError("unknown chord rate \(name)") }
         options.arrangement.chords = ChordSettings(isEnabled: true, changeRate: rate)
     case "--simplify": options.arrangement.simplification.isEnabled = true
+    case "--even-picking": options.arrangement.evenPicking = true
     case "--max-jump": options.arrangement.simplification.maxJump = Int(value(flag)) ?? 8
     case "--models": modelsDir = URL(fileURLWithPath: value(flag), isDirectory: true)
     case "--out": outDir = URL(fileURLWithPath: value(flag), isDirectory: true)

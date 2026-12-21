@@ -24,7 +24,7 @@ public enum ChordChangeRate: String, CaseIterable, Identifiable, Hashable, Senda
 public struct ChordDetector: Sendable {
     public var changeRate: ChordChangeRate
     /// Cost of starting a new chord, in beats of perfect fit.
-    public var changePenalty = 0.7
+    public var changePenalty = 0.5
     /// Extra cost for changing off the bar line.
     public var offBarPenalty = 0.35
     /// Segments whose best chord fits worse than this get no chord.
@@ -68,7 +68,7 @@ public struct ChordDetector: Sendable {
 
     public func detect(_ notes: [NoteEvent], grid: BeatGrid) -> [Segment] {
         guard let firstStart = notes.map(\.start).min(), let lastEnd = notes.map(\.end).max() else { return [] }
-        func beat(_ time: TimeInterval) -> Int { Int(((time - grid.offset) / grid.beatDuration + 1e-6).rounded(.down)) }
+        func beat(_ time: TimeInterval) -> Int { Int((grid.beat(at: time) + 1e-6).rounded(.down)) }
         let bar = grid.beatsPerMeasure
         func floorToBar(_ b: Int) -> Int { b - ((b % bar) + bar) % bar }
         let origin = floorToBar(beat(grid.quantize(firstStart)))
@@ -83,8 +83,8 @@ public struct ChordDetector: Sendable {
             let start = grid.quantize(note.start)
             let end = max(note.end, start + grid.stepDuration)
             for b in max(0, beat(start) - origin)...max(0, min(count - 1, beat(end) - origin)) {
-                let t0 = grid.offset + Double(b + origin) * grid.beatDuration
-                let from = max(start, t0), to = min(end, t0 + grid.beatDuration)
+                let from = max(start, grid.time(atBeat: Double(b + origin)))
+                let to = min(end, grid.time(atBeat: Double(b + origin + 1)))
                 guard to - from > 1e-6 else { continue }
                 // Plucked strings decay, so a note matters most where it is struck.
                 let weight = Double(note.amplitude) * (to - from) / grid.beatDuration * exp(-(from - start))
@@ -121,7 +121,7 @@ public struct ChordDetector: Sendable {
             while i >= 0, boundaries[j] - boundaries[i] <= maxBeats {
                 for b in boundaries[i]..<boundaries[i + 1] {
                     for pc in 0..<12 { sum[pc] += chroma[b][pc] }
-                    if lowest[b].pitch != Int.max { bass[((lowest[b].pitch % 12) + 12) % 12] += lowest[b].weight * exp2(-Double(lowest[b].pitch - 40) / 6) }
+                    if lowest[b].pitch != Int.max { bass[((lowest[b].pitch % 12) + 12) % 12] += lowest[b].weight * exp2(-Double(lowest[b].pitch - 40) / 12) }
                     weight += activity[b]
                 }
                 let (chord, fit) = bestChord(sum, bass: bass, keyPenalty: keyPenalty)
@@ -165,7 +165,7 @@ public struct ChordDetector: Sendable {
                 inside += share
                 // A tone counts as fully present from 8% of the sound.
                 penalty += candidate.missing[k] * max(0, 1 - share / 0.08)
-                bassTone += bass[pc] / bassTotal * (k == 0 ? 0.3 : 0.08)
+                bassTone += bass[pc] / bassTotal * (k == 0 ? 0.5 : 0.08)
             }
             let fit = 2 * inside - 1 + bassTone - penalty
             if fit > result.1 { result = (candidate.chord, fit) }

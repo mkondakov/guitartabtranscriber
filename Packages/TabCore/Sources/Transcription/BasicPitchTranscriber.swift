@@ -10,13 +10,13 @@ public final class BasicPitchTranscriber: NoteTranscribing, @unchecked Sendable 
     /// Checks the detected notes against the audio; nil keeps them all.
     public let cleaner: NoteCleaner?
 
+    /// Up to here (B2) a note without a detected onset may still be a real one.
+    static let weakOnsetPitch = 47
+
     public var inputSampleRate: Double { BasicPitchConstants.sampleRate }
 
     public init(model: MLModel, parameters: BasicPitchNoteDecoder.Parameters = .guitar, cleaner: NoteCleaner? = NoteCleaner()) {
         self.model = model
-        var parameters = parameters
-        // The melodia trick adds notes without an onset; on ringing strings those are mostly false.
-        if cleaner != nil { parameters.melodiaTrick = false }
         self.decoder = BasicPitchNoteDecoder(parameters: parameters)
         self.cleaner = cleaner
     }
@@ -42,8 +42,19 @@ public final class BasicPitchTranscriber: NoteTranscribing, @unchecked Sendable 
 
     public func transcribe(_ audio: AudioSignal, progress: @escaping ProgressHandler) async throws -> [NoteEvent] {
         let output = try await predict(audio, progress: progress)
-        let notes = decoder.notes(from: output)
+        var notes = decoder.notes(from: output)
         guard let cleaner else { return notes }
+        if decoder.parameters.melodiaTrick {
+            // The melodia trick finds notes without a clear onset. On ringing strings those are mostly
+            // false, but the model often misses the onset of real notes on the two lowest strings.
+            var parameters = decoder.parameters
+            parameters.melodiaTrick = false
+            let withOnset = BasicPitchNoteDecoder(parameters: parameters).notes(from: output)
+            notes = withOnset + notes.filter { note in
+                note.pitch <= Self.weakOnsetPitch
+                    && !withOnset.contains { $0.pitch == note.pitch && $0.start < note.end && note.start < $0.end }
+            }
+        }
         return cleaner.clean(notes, audio: audio.downmixedToMono().channels[0], sampleRate: audio.sampleRate)
     }
 

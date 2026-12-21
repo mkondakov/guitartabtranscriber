@@ -17,8 +17,11 @@ public struct MIDIFileWriter: Sendable {
     ///   - quantize: snap note starts and lengths to the grid.
     ///   - chords: written as marker events with the sounding chord name.
     public func data(notes: [NoteEvent], grid: BeatGrid, quantize: Bool = false, chords: [ChordSpan] = []) -> Data {
-        let secondsPerTick = 60 / grid.bpm / Double(ticksPerQuarter)
-        func ticks(_ seconds: TimeInterval) -> Int { max(0, Int(((seconds - grid.offset) / secondsPerTick).rounded())) }
+        func tempoEvent(_ beatDuration: TimeInterval) -> [UInt8] {
+            let mpq = Int((beatDuration * 1_000_000).rounded())
+            return [0xFF, 0x51, 0x03, UInt8((mpq >> 16) & 0xFF), UInt8((mpq >> 8) & 0xFF), UInt8(mpq & 0xFF)]
+        }
+        func ticks(_ seconds: TimeInterval) -> Int { max(0, Int((grid.beat(at: seconds) * Double(ticksPerQuarter)).rounded())) }
 
         struct Message { var tick: Int; var order: Int; var bytes: [UInt8] }
         var messages: [Message] = []
@@ -27,7 +30,7 @@ public struct MIDIFileWriter: Sendable {
             if quantize {
                 let steps = grid.quantizedSteps(forDuration: note.duration)
                 start = grid.quantize(note.start)
-                end = start + Double(steps) * grid.stepDuration
+                end = grid.time(forGridIndex: grid.gridIndex(for: note.start) + steps)
             }
             let on = ticks(start)
             let off = max(on + 1, ticks(end))
@@ -40,13 +43,18 @@ public struct MIDIFileWriter: Sendable {
             let text = Array(span.chord.name.utf8)
             messages.append(Message(tick: ticks(time), order: -1, bytes: [0xFF, 0x06] + Self.variableLength(text.count) + text))
         }
+        // A tempo change on every beat keeps the file in time with the recording.
+        for i in grid.beatTimes.indices.dropFirst() {
+            let length = i + 1 < grid.beatTimes.count ? grid.beatTimes[i + 1] - grid.beatTimes[i] : grid.beatDuration
+            messages.append(Message(tick: i * ticksPerQuarter, order: -2, bytes: tempoEvent(length)))
+        }
         // Note-offs before note-ons at the same tick so repeated notes retrigger.
         messages.sort { ($0.tick, $0.order) < ($1.tick, $1.order) }
 
         var track: [UInt8] = []
         // Tempo (microseconds per quarter).
-        let mpq = Int((60_000_000 / grid.bpm).rounded())
-        track += [0x00, 0xFF, 0x51, 0x03, UInt8((mpq >> 16) & 0xFF), UInt8((mpq >> 8) & 0xFF), UInt8(mpq & 0xFF)]
+        let beats = grid.beatTimes
+        track += [0x00] + tempoEvent(beats.count > 1 ? beats[1] - beats[0] : grid.beatDuration)
         // Time signature n/4, 24 clocks per click, 8 32nds per quarter.
         track += [0x00, 0xFF, 0x58, 0x04, UInt8(grid.beatsPerMeasure), 0x02, 24, 8]
         // Program change.

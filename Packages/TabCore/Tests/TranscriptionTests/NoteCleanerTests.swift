@@ -36,6 +36,7 @@ import TabCore
             [(0.5, 45), (1, 59), (1.5, 62)])
         #expect(result.map(\.pitch) == [45, 59, 62])
         #expect(result.map(\.start) == [0.5, 1, 1.5])
+        #expect(result[0].end == 2) // it rang on all the time
     }
 
     @Test func keepsStringPluckedAgainWhileRinging() {
@@ -74,7 +75,7 @@ import TabCore
 
     @Test func handlesNotesAtTheEdgesOfTheAudio() {
         let notes = [note(0, 45), note(0.1, 45), note(3.99, 45, length: 1), note(9, 45)]
-        #expect(clean(notes, [(0, 45)]).first == notes[0])
+        #expect(clean(notes, [(0, 45)]).first?.start == 0)
         #expect(clean([], []).isEmpty)
     }
 }

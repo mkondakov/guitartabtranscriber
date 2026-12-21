@@ -62,6 +62,9 @@ struct SettingsSection: View {
                     .padding(.leading, 18)
             }
 
+            Toggle("Even picking pattern", isOn: $model.arrangement.evenPicking)
+                .help("For fingerstyle songs: writes a steady pattern in eighth notes with one main note at a time and the bass on beats 1 and 3. Easier to read; fast runs are thinned out.")
+
             Toggle("Detect tempo", isOn: autoTempo)
             if let bpm = model.arrangement.bpm {
                 Stepper("Tempo: \(Int(bpm)) BPM", value: bpmBinding(default: bpm), in: 30...260, step: 1)

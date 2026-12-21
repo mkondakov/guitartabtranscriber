@@ -33,6 +33,10 @@ Turn on **Guess chords** in the settings (CLI: `--chords perBar|perHalfBar|perBe
 
 The shape is the one the tab plays under that chord, so jazz voicings and alterations show up as they are (`Dm7 xx0565`, `Cadd9`, `D/F#`), and a chord that moves up the neck gets a new label. When only one or two strings are played, a common shape is shown if it contains them, otherwise just the name. Names are relative to the capo, like the fret numbers; MIDI markers and MusicXML chord symbols use the sounding chord without added alterations. It works from the detected notes, so check the result by ear. The bar lines come from a single estimated tempo.
 
+### Even picking pattern (optional)
+
+For fingerstyle songs (CLI: `--even-picking`): writes a steady pattern in eighth notes with one main note at a time, plus the bass on beats 1 and 3. Easier to read; fast runs are thinned out.
+
 ### Simplify / normalize tab (optional)
 
 Leaves out lone notes far from where the hand is, such as a 17 between open chords; these are usually overtones the pitch tracker mistook for notes. Quick trips up the neck and back (one 16th note at a normal tempo) are first re-fingered where the hand already is, and only notes with no reachable position are left out. Chords and licks up the neck are kept. **Largest jump** (default 8 frets) sets how strict it is, and turning the option off brings every note back. CLI: `--simplify`, `--max-jump N`.
@@ -113,7 +117,7 @@ Third-party Swift packages: `mlx-swift` (MIT, Apple) and `YouTubeKit` (MIT). Not
 ## Tests
 
 ```bash
-cd Packages/TabCore && swift test                                   # 139 package tests (Swift Testing)
+cd Packages/TabCore && swift test                                   # 146 package tests (Swift Testing)
 xcodebuild -project GuitarTabTranscriber.xcodeproj -scheme GuitarTabTranscriber -destination 'platform=macOS' test   # 11 app tests
 ```
 
@@ -121,7 +125,7 @@ What the tests cover:
 - Fingering: shape enumeration constraints, each strategy's behaviour, Viterbi against greedy, hand tracking across open strings, dropping unplayable notes.
 - Basic Pitch post-processing on synthetic tensors: windowing/unwrapping and frame times checked against the reference formulas, onset and melodia notes, inferred onsets, frequency limits, pitch bends.
 - Note cleaning on synthesized plucks: ringing strings and overtones removed; real repeats, octaves and strummed chords kept.
-- Tempo: slow picked patterns aren't read at double speed.
+- Tempo: slow picked patterns aren't read at double speed; the beat follows a player who speeds up and slows down.
 - If the model is installed, the real Core ML Basic Pitch model on a synthesized arpeggio.
 - Audio decoding and resampling of generated WAV/AAC sine files.
 - Tempo estimation and quantization.
@@ -144,7 +148,7 @@ What the tests cover:
   - The built-in GM guitar sounds basic; drop in a better SoundFont if you want.
 
 - **Sandbox is off** (`ENABLE_APP_SANDBOX: NO`), so the app can read models from Application Support and download from YouTube. Before distributing: sandbox the app, add the network-client entitlement, and bundle or copy the models into the container.
-- **Rhythm**: one global tempo and a fixed 4/4 grid. No tempo changes, swing or time-signature detection. Tempo detection is weak on sparse or rubato material, so set BPM manually there.
+- **Rhythm**: the beat follows tempo changes, but the meter is always 4/4, so an extra half bar shifts the bar lines after it. No swing or time-signature detection. Setting the BPM manually gives a fixed grid.
 - **Transcription errors**: Basic Pitch adds repeats of ringing strings and overtones. "Remove false repeats" (on by default) takes most of them out, at the cost of some real notes, mainly quiet ones and octaves. It is also weak on distorted guitar. The "Note sensitivity" slider only applies on the next run. Raw activations aren't cached yet, so changing thresholds re-runs the model.
 - **Separation**: Demucs' guitar stem is good on rock/pop mixes but can miss clean or synth-like guitars; try "Include other stem" for those. Long songs take a lot of memory on 8 GB Macs.
 - **Techniques** (bends, slides, hammer-ons) aren't notated yet, although pitch bends are already extracted per note.

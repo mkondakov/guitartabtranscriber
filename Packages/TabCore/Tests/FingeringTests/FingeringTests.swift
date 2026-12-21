@@ -187,6 +187,27 @@ private func slices(_ groups: [[Int]], spacing: Double = 0.5) -> [NoteGrouper.Sl
         #expect(arrange([40], capo: 4).droppedNotes.map(\.pitch) == [40])
     }
 
+    @Test func evenPickingKeepsTheBassAndOneNoteAtATime() {
+        var settings = ArrangementSettings()
+        settings.bpm = 60
+        settings.evenPicking = true
+        func note(_ start: Double, _ pitch: Int, _ amplitude: Float) -> NoteEvent {
+            NoteEvent(start: start, end: start + 0.4, pitch: pitch, amplitude: amplitude)
+        }
+        let notes = [
+            note(0, 45, 0.4), note(0, 57, 0.5), note(0, 64, 0.8), // beat 1: bass and the main note
+            note(0.5, 57, 0.4), note(0.52, 60, 0.7),              // one note per eighth
+            note(1, 45, 0.3), note(1, 64, 0.8),                   // beat 2 has no bass of its own
+            note(2, 52, 0.5), note(2.02, 60, 0.6),                // beat 3
+        ]
+        let tab = TabArranger.arrange(notes, settings: settings)
+        #expect(tab.grid.stepsPerBeat == 2)
+        #expect(tab.events.map(\.gridIndex) == [0, 1, 2, 4])
+        #expect(tab.events.map { $0.notes.map(\.note.pitch).sorted() } == [[45, 64], [60], [64], [52, 60]])
+        settings.evenPicking = false
+        #expect(TabArranger.arrange(notes, settings: settings).allNotes.count == notes.count)
+    }
+
     @Test func filtersQuietAndShortNotes() {
         var settings = ArrangementSettings()
         settings.bpm = 100

@@ -29,6 +29,7 @@ public struct NoteCleaner: Hashable, Sendable {
     /// `audio` is the mono signal the notes were detected in. Returns the kept notes in time order.
     public func clean(_ notes: [NoteEvent], audio: [Float], sampleRate: Double) -> [NoteEvent] {
         var result: [NoteEvent] = []
+        var heard: [NoteEvent] = [] // `result` with the lengths as detected
         var ringingUntil: [Int: TimeInterval] = [:]
         for attack in attacks(notes) {
             let time = attack[0].start
@@ -36,19 +37,26 @@ public struct NoteCleaner: Hashable, Sendable {
             var kept: [NoteEvent] = []
             for note in attack.sorted(by: { $0.amplitude > $1.amplitude }) {
                 if let end = ringingUntil[note.pitch], end > time - ringTail,
-                   rise(of: note, besides: kept, audio: audio, sampleRate: sampleRate) < minimumRise { continue }
+                   rise(of: note, besides: kept, audio: audio, sampleRate: sampleRate) < minimumRise {
+                    // Still the earlier note, which rings on.
+                    if let earlier = result.lastIndex(where: { $0.pitch == note.pitch }), result[earlier].end > time - ringTail {
+                        result[earlier].end = max(result[earlier].end, note.end)
+                    }
+                    continue
+                }
                 kept.append(note)
             }
 
             let independent = kept.filter { note in !kept.contains { Self.isOvertone(note, of: $0) } }
             if independent.count < strumSize {
-                let sounding = kept + result.filter { $0.end > time + 0.03 }
+                let sounding = kept + heard.filter { $0.end > time + 0.03 }
                 kept = kept.filter { note in
                     let loudest = sounding.filter { Self.isOvertone(note, of: $0) }.map(\.amplitude).max()
                     return loudest.map { note.amplitude >= $0 * overtoneLoudness } ?? true
                 }
             }
             result += kept
+            heard += kept
             for note in attack { ringingUntil[note.pitch] = max(ringingUntil[note.pitch] ?? 0, note.end) }
         }
         return result.sorted { ($0.start, $0.pitch) < ($1.start, $1.pitch) }

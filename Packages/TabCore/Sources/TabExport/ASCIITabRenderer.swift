@@ -2,7 +2,7 @@ import Foundation
 import TabCore
 
 /// Renders a Tablature as classic ASCII tab, one column per grid step, bar lines per measure.
-/// Guessed chords, if any, go above the staff: the name, and the shape below it.
+/// With the header, each line starts with its time in the recording. Guessed chords, if any, go above the staff: the name, and the shape below it.
 public struct ASCIITabRenderer: Sendable {
     public var measuresPerLine: Int
     public var includeHeader: Bool
@@ -72,6 +72,10 @@ public struct ASCIITabRenderer: Sendable {
                     }
                 }
                 for s in 0..<stringCount { rows[s] += "|" }
+            }
+            if includeHeader {
+                let seconds = Int(max(0, tab.grid.time(forGridIndex: measure * spm)))
+                lines.append(String(format: "%d:%02d", seconds / 60, seconds % 60))
             }
             if !names.isEmpty { lines.append(names) }
             if !shapes.isEmpty { lines.append(shapes) }

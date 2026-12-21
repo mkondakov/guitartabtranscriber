@@ -25,6 +25,62 @@ import Testing
     }
 }
 
+@Suite struct VariableTempoTests {
+    /// Eighth notes with a bass on beats 1 and 3, by a player who slows down and speeds up again.
+    private func rubato() -> (beats: [Double], notes: [NoteEvent]) {
+        var beats = [1.0]
+        for i in 0..<63 { beats.append(beats[i] + 0.75 * (1 + 0.12 * sin(Double(i) / 9))) }
+        var notes: [NoteEvent] = []
+        for i in 0..<63 {
+            let half = (beats[i] + beats[i + 1]) / 2
+            let pitch = i % 4 == 0 ? 40 : i % 2 == 0 ? 47 : 59
+            notes.append(NoteEvent(start: beats[i], end: beats[i] + 0.6, pitch: pitch))
+            notes.append(NoteEvent(start: half, end: half + 0.4, pitch: 64, amplitude: 0.5))
+        }
+        return (beats, notes)
+    }
+
+    @Test func gridFollowsTheGivenBeats() {
+        let grid = BeatGrid(bpm: 60, beatTimes: [1, 2, 4, 5], stepsPerBeat: 4)
+        #expect(grid.offset == 1)
+        #expect(grid.time(forGridIndex: 4) == 2)
+        #expect(grid.time(forGridIndex: 6) == 3) // middle of the long beat
+        #expect(grid.gridIndex(for: 3) == 6)
+        #expect(grid.quantize(3.1) == 3)
+        // Outside the beats it goes on at the typical tempo.
+        #expect(grid.time(forGridIndex: -4) == 0)
+        #expect(grid.time(forGridIndex: 16) == 6)
+        #expect(grid.gridIndex(for: 7) == 20)
+        for index in -8...24 { #expect(grid.gridIndex(for: grid.time(forGridIndex: index)) == index) }
+    }
+
+    @Test func evenBeatsMatchTheFixedGrid() {
+        let fixed = BeatGrid(bpm: 120, offset: 0.25)
+        let beats = BeatGrid(bpm: 120, beatTimes: (0..<9).map { 0.25 + Double($0) * 0.5 })
+        for step in -10...60 {
+            #expect(abs(fixed.time(forGridIndex: step) - beats.time(forGridIndex: step)) < 1e-9)
+            #expect(fixed.gridIndex(for: Double(step) * 0.13) == beats.gridIndex(for: Double(step) * 0.13))
+        }
+    }
+
+    @Test func trackerFollowsAPlayerWhoseTempoVaries() {
+        let (beats, notes) = rubato()
+        let tracked = BeatTracker().beats(for: notes, bpm: 80)
+        for beat in beats.dropLast() {
+            let nearest = tracked.map { abs($0 - beat) }.min() ?? 9
+            #expect(nearest < 0.04, "beat at \(beat) is off by \(nearest)")
+        }
+        // Starts on a downbeat, which has the low E.
+        let grid = BeatGrid(bpm: 80, beatTimes: tracked)
+        #expect(grid.gridIndex(for: beats[0]).isMultiple(of: grid.stepsPerMeasure))
+    }
+
+    @Test func trackerNeedsEnoughNotes() {
+        #expect(BeatTracker().beats(for: [], bpm: 100).isEmpty)
+        #expect(BeatTracker().beats(for: [NoteEvent(start: 0, end: 1, pitch: 40)], bpm: 100).isEmpty)
+    }
+}
+
 @Suite struct TempoEstimatorTests {
     /// Deterministic pseudo-random jitter.
     private func jitter(_ i: Int, amount: Double) -> Double {

@@ -72,13 +72,11 @@ public struct TimelineLayout: Equatable, Sendable {
 
     /// Beat and bar lines of the tempo grid inside `range` (measures counted from the grid origin).
     public func gridLines(_ grid: BeatGrid, in range: ClosedRange<TimeInterval>, maxLines: Int = 2000) -> [GridLine] {
-        let beat = grid.beatDuration
-        guard beat > 0 else { return [] }
-        let firstBeat = Int(((range.lowerBound - grid.offset) / beat).rounded(.up))
-        let lastBeat = Int(((range.upperBound - grid.offset) / beat).rounded(.down))
+        let firstBeat = Int(grid.beat(at: range.lowerBound).rounded(.up))
+        let lastBeat = Int(grid.beat(at: range.upperBound).rounded(.down))
         guard firstBeat <= lastBeat else { return [] }
         return (firstBeat...min(lastBeat, firstBeat + maxLines)).compactMap { b in
-            let t = grid.offset + Double(b) * beat
+            let t = grid.time(atBeat: Double(b))
             guard t >= 0 else { return nil }
             let isBar = ((b % grid.beatsPerMeasure) + grid.beatsPerMeasure) % grid.beatsPerMeasure == 0
             return GridLine(time: t, measure: isBar ? Int((Double(b) / Double(grid.beatsPerMeasure)).rounded(.down)) + 1 : nil)

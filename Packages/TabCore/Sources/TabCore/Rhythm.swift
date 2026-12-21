@@ -1,13 +1,17 @@
 import Foundation
 
-/// A metric grid: tempo, the time of beat 0, and how finely beats are subdivided.
+/// A metric grid: where the beats fall in time and how finely they are subdivided. The beats are
+/// either evenly spaced from `offset`, or follow a player whose tempo varies (`beatTimes`).
 public struct BeatGrid: Hashable, Sendable, Codable {
+    /// Tempo; the typical one if it varies.
     public var bpm: Double
     /// Time in seconds of grid index 0 (a downbeat).
-    public var offset: TimeInterval
+    public let offset: TimeInterval
     /// Grid steps per beat (4 = sixteenth notes in 4/4).
     public var stepsPerBeat: Int
     public var beatsPerMeasure: Int
+    /// Ascending times of beats 0, 1, 2…; empty for an even tempo. Beats outside are spaced by `bpm`.
+    public let beatTimes: [TimeInterval]
 
     public init(bpm: Double, offset: TimeInterval = 0, stepsPerBeat: Int = 4, beatsPerMeasure: Int = 4) {
         precondition(bpm > 0 && stepsPerBeat > 0 && beatsPerMeasure > 0)
@@ -15,19 +19,53 @@ public struct BeatGrid: Hashable, Sendable, Codable {
         self.offset = offset
         self.stepsPerBeat = stepsPerBeat
         self.beatsPerMeasure = beatsPerMeasure
+        beatTimes = []
     }
 
+    /// A grid through the given beats, the first of which is a downbeat.
+    public init(bpm: Double, beatTimes: [TimeInterval], stepsPerBeat: Int = 4, beatsPerMeasure: Int = 4) {
+        precondition(bpm > 0 && stepsPerBeat > 0 && beatsPerMeasure > 0 && !beatTimes.isEmpty)
+        precondition(zip(beatTimes, beatTimes.dropFirst()).allSatisfy { $0 < $1 })
+        self.bpm = bpm
+        self.beatTimes = beatTimes
+        offset = beatTimes[0]
+        self.stepsPerBeat = stepsPerBeat
+        self.beatsPerMeasure = beatsPerMeasure
+    }
+
+    /// Typical length of a beat.
     public var beatDuration: TimeInterval { 60 / bpm }
+    /// Typical length of a grid step.
     public var stepDuration: TimeInterval { beatDuration / Double(stepsPerBeat) }
     public var stepsPerMeasure: Int { stepsPerBeat * beatsPerMeasure }
 
+    /// Position of a time in beats from the grid origin.
+    public func beat(at time: TimeInterval) -> Double {
+        guard let first = beatTimes.first, let last = beatTimes.last, time > first else { return (time - offset) / beatDuration }
+        guard time < last else { return Double(beatTimes.count - 1) + (time - last) / beatDuration }
+        var low = 0, high = beatTimes.count - 1 // beatTimes[low] <= time < beatTimes[high]
+        while high - low > 1 {
+            let middle = (low + high) / 2
+            if beatTimes[middle] <= time { low = middle } else { high = middle }
+        }
+        return Double(low) + (time - beatTimes[low]) / (beatTimes[high] - beatTimes[low])
+    }
+
+    /// Time of a position in beats from the grid origin.
+    public func time(atBeat beat: Double) -> TimeInterval {
+        guard let last = beatTimes.last, beat > 0 else { return offset + beat * beatDuration }
+        let index = Int(beat)
+        guard index < beatTimes.count - 1 else { return last + (beat - Double(beatTimes.count - 1)) * beatDuration }
+        return beatTimes[index] + (beat - Double(index)) * (beatTimes[index + 1] - beatTimes[index])
+    }
+
     /// Nearest grid index for a time.
     public func gridIndex(for time: TimeInterval) -> Int {
-        Int(((time - offset) / stepDuration).rounded())
+        Int((beat(at: time) * Double(stepsPerBeat)).rounded())
     }
 
     public func time(forGridIndex index: Int) -> TimeInterval {
-        offset + Double(index) * stepDuration
+        time(atBeat: Double(index) / Double(stepsPerBeat))
     }
 
     /// Snaps a time to the nearest grid step.
@@ -116,7 +154,7 @@ public struct TempoEstimator: Sendable {
             }
         }
         let total = bass[0] + bass[1]
-        guard total >= 12, Double(between) <= 0.2 * Double(lowest.count), Double(bass.max()!) >= 0.75 * Double(total) else {
+        guard total >= 12, Double(between) <= 0.3 * Double(lowest.count), Double(bass.max()!) >= 0.75 * Double(total) else {
             return nil
         }
         var result = estimate

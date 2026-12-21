@@ -55,6 +55,7 @@ private func makeTab() -> Tablature {
         #expect(text.contains("Standard"))
         #expect(text.contains("Capo 3"))
         #expect(text.contains("120 BPM"))
+        #expect(text.contains("\n0:00\n")) // time of the first line
     }
 
     @Test func emptyTab() {
@@ -119,6 +120,20 @@ private struct ParsedMIDI {
         // Note-off of the first note precedes note-on of the second at the same tick.
         let order = midi.notes.map { "\($0.on ? "on" : "off")\($0.pitch)@\($0.tick)" }
         #expect(order.firstIndex(of: "off40@480")! < order.firstIndex(of: "on64@480")!)
+    }
+
+    @Test func followsAVaryingTempo() throws {
+        // The second beat lasts a full second, the others half of one.
+        let grid = BeatGrid(bpm: 120, beatTimes: [0, 0.5, 1.5, 2])
+        let notes = [0, 0.5, 1.5].map { NoteEvent(start: $0, end: $0 + 0.4, pitch: 60) }
+        let data = MIDIFileWriter().data(notes: notes, grid: grid)
+        let midi = try ParsedMIDI(data)
+        #expect(midi.notes.filter(\.on).map(\.tick) == [0, 480, 960]) // on the beats in the score
+        // One tempo event per beat: 500000, 1000000, 500000, 500000 microseconds.
+        let bytes = [UInt8](data)
+        let tempi = bytes.indices.dropLast(5).filter { bytes[$0] == 0xFF && bytes[$0 + 1] == 0x51 && bytes[$0 + 2] == 3 }
+            .map { Int(bytes[$0 + 3]) << 16 | Int(bytes[$0 + 4]) << 8 | Int(bytes[$0 + 5]) }
+        #expect(tempi == [500_000, 1_000_000, 500_000, 500_000])
     }
 
     @Test func quantizationSnapsToGrid() throws {

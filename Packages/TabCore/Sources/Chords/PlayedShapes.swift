@@ -49,7 +49,7 @@ public struct PlayedShapes: Sendable {
                 if let shape = playedShape(for: span.chord, events: parts[i].events) {
                     result.voicing = shape
                     result.chord = chord(for: shape, detected: span.chord)
-                    result.name = name(of: result.chord, shape: shape)
+                    result.name = name(of: result.chord, shape: shape, bass: struckBass(parts[i].events))
                 } else {
                     result.voicing = commonShape(for: span.chord, events: parts[i].events)
                 }
@@ -148,9 +148,25 @@ public struct PlayedShapes: Sendable {
         return matches.first { $0.root == bass % 12 } ?? matches.first ?? detected
     }
 
+    /// The two lowest strings, or an open string ringing as a pedal below the chord.
+    private func isBass(_ position: TabPosition) -> Bool {
+        position.string >= instrument.tuning.stringCount - 2
+            || (position.isOpen && position.string == instrument.tuning.stringCount - 3)
+    }
+
+    /// The bass note the thumb plays: the one struck most on the strong beats, if any.
+    private func struckBass(_ events: [TabEvent]) -> TabPosition? {
+        var weights: [TabPosition: Double] = [:]
+        for event in events where event.gridIndex.isMultiple(of: 2 * grid.stepsPerBeat) {
+            guard let low = event.notes.min(by: { $0.note.pitch < $1.note.pitch }), isBass(low.position) else { continue }
+            weights[low.position, default: 0] += Double(low.note.amplitude)
+        }
+        return weights.max { ($0.value, $1.key.string) < ($1.value, $0.key.string) }?.key
+    }
+
     /// The chord's name (relative to the capo) with the alterations its shape adds, and the bass
     /// note if another chord tone is played below the root on the two lowest strings.
-    func name(of chord: Chord, shape: ChordVoicing) -> String {
+    func name(of chord: Chord, shape: ChordVoicing, bass struck: TabPosition? = nil) -> String {
         let shift = VoicingLibrary.transposition(of: instrument)
         let written = chord.transposed(by: -shift)
         let base = Set(chord.quality.intervals)
@@ -159,8 +175,8 @@ public struct PlayedShapes: Sendable {
         if !added.isEmpty, base.contains(7), let suffix = Self.suffixes[base.union(added).subtracting([0, 7])] {
             name = String(name.dropLast(chord.quality.suffix.count)) + suffix
         }
-        if let bass = shape.positions.min(by: { instrument.pitch(at: $0) < instrument.pitch(at: $1) }),
-           bass.string >= instrument.tuning.stringCount - 2, instrument.pitch(at: bass) % 12 != chord.root {
+        let lowest = shape.positions.min { instrument.pitch(at: $0) < instrument.pitch(at: $1) }
+        if let bass = struck ?? lowest, isBass(bass), instrument.pitch(at: bass) % 12 != chord.root {
             name += "/" + Chord(root: instrument.pitch(at: bass) - shift, quality: .major).name
         }
         return name

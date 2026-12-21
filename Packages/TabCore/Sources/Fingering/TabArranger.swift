@@ -22,6 +22,11 @@ public struct ArrangementSettings: Hashable, Sendable, Codable {
     public var chords = ChordSettings()
     /// Optional removal of unrealistic far-away notes (off by default).
     public var simplification = SimplificationSettings()
+    /// Write the song as a steady picking pattern in eighth notes: the main note of each eighth, plus
+    /// the bass on beats 1 and 3 (off by default).
+    public var evenPicking = false
+    /// Grid steps per beat in the tab.
+    public var tabStepsPerBeat: Int { evenPicking ? min(2, stepsPerBeat) : stepsPerBeat }
 
     public init() {}
 }
@@ -34,13 +39,21 @@ public enum TabArranger {
         let firstOnset = notes.map(\.start).min() ?? 0
         if let bpm = settings.bpm {
             // Put a downbeat on the first note.
-            return BeatGrid(bpm: bpm, offset: firstOnset, stepsPerBeat: settings.stepsPerBeat, beatsPerMeasure: settings.beatsPerMeasure)
+            return BeatGrid(bpm: bpm, offset: firstOnset, stepsPerBeat: settings.tabStepsPerBeat, beatsPerMeasure: settings.beatsPerMeasure)
         }
         let estimate = TempoEstimator().estimate(notes: notes)
+        if let estimate {
+            // Follow the player: hardly anyone keeps an even tempo through a song.
+            let beats = BeatTracker().beats(for: notes, bpm: estimate.bpm, beatsPerMeasure: settings.beatsPerMeasure)
+            if !beats.isEmpty {
+                return BeatGrid(bpm: Double(beats.count - 1) * 60 / (beats.last! - beats[0]), beatTimes: beats,
+                                stepsPerBeat: settings.tabStepsPerBeat, beatsPerMeasure: settings.beatsPerMeasure)
+            }
+        }
         return BeatGrid(
             bpm: estimate?.bpm ?? fallbackBPM,
             offset: estimate?.offset ?? firstOnset,
-            stepsPerBeat: settings.stepsPerBeat,
+            stepsPerBeat: settings.tabStepsPerBeat,
             beatsPerMeasure: settings.beatsPerMeasure
         )
     }
@@ -68,7 +81,7 @@ public enum TabArranger {
     }
 
     private static func arrange(_ filtered: [NoteEvent], grid: BeatGrid, settings: ArrangementSettings) -> Tablature {
-        let slices = NoteGrouper.slices(for: filtered, grid: grid)
+        var slices = NoteGrouper.slices(for: filtered, grid: grid)
         let optimizer = FingeringOptimizer(
             instrument: settings.instrument,
             costModel: settings.strategy.costModel(anchorFret: settings.anchorFret),
@@ -77,6 +90,7 @@ public enum TabArranger {
         let chords = ChordAnnotator.annotate(
             filtered, grid: grid, instrument: settings.instrument, settings: settings.chords,
             preferredFret: settings.strategy == .fixedPosition ? settings.anchorFret : nil)
+        if settings.evenPicking { slices = slices.map { mainNotes(of: $0, chords: chords, grid: grid) } }
         let solution = optimizer.solve(slices, preferred: preferredPositions(slices, chords: chords, grid: grid))
 
         let events = solution.sliceIndices.indices.map { i in
@@ -86,6 +100,24 @@ public enum TabArranger {
         }
         return Tablature(instrument: settings.instrument, grid: grid, events: events, droppedNotes: solution.droppedNotes,
                          chords: PlayedShapes(instrument: settings.instrument, grid: grid).apply(to: chords, events: events))
+    }
+
+    /// The loudest note of a slice, preferring chord tones; on every second beat also the bass.
+    private static func mainNotes(of slice: NoteGrouper.Slice, chords: [ChordSpan], grid: BeatGrid) -> NoteGrouper.Slice {
+        guard slice.notes.count > 1 else { return slice }
+        let chord = chords.last { $0.gridIndex <= slice.gridIndex }?.chord
+        func weight(_ note: NoteEvent) -> Float {
+            guard let chord else { return note.amplitude }
+            return note.amplitude * (chord.pitchClasses.contains(note.pitch % 12) ? 1 : 0.7)
+        }
+        var kept: [NoteEvent] = []
+        var rest = slice.notes // high to low
+        if slice.gridIndex.isMultiple(of: 2 * grid.stepsPerBeat), let bass = rest.popLast() { kept.append(bass) }
+        if let main = rest.max(by: { weight($0) < weight($1) }) { kept.insert(main, at: 0) }
+        var result = slice
+        result.notes = kept
+        result.time = kept.map(\.start).min()!
+        return result
     }
 
     /// Positions of the chord held during each slice, so the tab agrees with the chord shapes.
