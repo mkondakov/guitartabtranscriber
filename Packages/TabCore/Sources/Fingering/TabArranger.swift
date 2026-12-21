@@ -36,7 +36,7 @@ public enum TabArranger {
             // Put a downbeat on the first note.
             return BeatGrid(bpm: bpm, offset: firstOnset, stepsPerBeat: settings.stepsPerBeat, beatsPerMeasure: settings.beatsPerMeasure)
         }
-        let estimate = TempoEstimator().estimate(onsets: notes.map(\.start), weights: notes.map { Double($0.amplitude) })
+        let estimate = TempoEstimator().estimate(notes: notes)
         return BeatGrid(
             bpm: estimate?.bpm ?? fallbackBPM,
             offset: estimate?.offset ?? firstOnset,

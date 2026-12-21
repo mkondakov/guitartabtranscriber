@@ -64,6 +64,74 @@ public struct TempoEstimator: Sendable {
         public var confidence: Double
     }
 
+    /// Tempo from the notes' onsets, corrected when the beat was taken twice too fast.
+    public func estimate(notes: [NoteEvent]) -> Estimate? {
+        guard let estimate = estimate(onsets: notes.map(\.start), weights: notes.map { Double($0.amplitude) }) else {
+            return nil
+        }
+        return halved(estimate, notes: notes) ?? estimate
+    }
+
+    /// In a slow picked pattern the eighth notes are so even that they pass for beats. Two signs
+    /// together give it away: nothing is played between the "beats", and the bass notes keep to
+    /// every second one. Returns the estimate at half the tempo then, with the beat on the bass.
+    private func halved(_ estimate: Estimate, notes: [NoteEvent]) -> Estimate? {
+        guard estimate.bpm >= max(120, minBPM * 2) else { return nil }
+        let period = 60 / estimate.bpm
+        var attacks: [(time: Double, lowest: Int)] = []
+        for note in notes.sorted(by: { $0.start < $1.start }) {
+            if let last = attacks.last, note.start - last.time < 0.05 {
+                attacks[attacks.count - 1].lowest = min(last.lowest, note.pitch)
+            } else {
+                attacks.append((note.start, note.pitch))
+            }
+        }
+
+        // Count beats from one played beat to the next: a player drifts away from a fixed grid.
+        let start = attacks.min { abs(phase($0.time, estimate, period)) < abs(phase($1.time, estimate, period)) }!
+        var lowest: [Int: Int] = [:] // by beat
+        var between = 0
+        func follow(_ attacks: some Sequence<(time: Double, lowest: Int)>) {
+            var beat = Int(((start.time - estimate.offset) / period).rounded())
+            var time = start.time
+            for attack in attacks {
+                let distance = (attack.time - time) / period
+                let steps = distance.rounded()
+                if abs(distance - steps) > 1.0 / 3 { between += 1 }
+                guard steps != 0, abs(distance - steps) < 0.25 else { continue }
+                beat += Int(steps)
+                time = attack.time
+                lowest[beat] = attack.lowest
+            }
+        }
+        lowest[Int(((start.time - estimate.offset) / period).rounded())] = start.lowest
+        follow(attacks.filter { $0.time > start.time })
+        follow(attacks.filter { $0.time < start.time }.reversed())
+
+        var bass = [0, 0] // beats lower than their neighbours, on even and odd beats
+        for (beat, pitch) in lowest {
+            let neighbours = [lowest[beat - 1], lowest[beat + 1]].compactMap { $0 }
+            if !neighbours.isEmpty, neighbours.allSatisfy({ $0 >= pitch }), neighbours.contains(where: { $0 > pitch }) {
+                bass[beat & 1] += 1
+            }
+        }
+        let total = bass[0] + bass[1]
+        guard total >= 12, Double(between) <= 0.2 * Double(lowest.count), Double(bass.max()!) >= 0.75 * Double(total) else {
+            return nil
+        }
+        var result = estimate
+        result.bpm /= 2
+        // `offset` is an even beat; it must stay at or before the first onset.
+        if bass[1] > bass[0] { result.offset -= period }
+        return result
+    }
+
+    /// Distance from the nearest beat, in beats.
+    private func phase(_ time: TimeInterval, _ estimate: Estimate, _ period: Double) -> Double {
+        let position = (time - estimate.offset) / period
+        return position - position.rounded()
+    }
+
     public func estimate(onsets: [TimeInterval], weights: [Double]? = nil) -> Estimate? {
         let sorted = zip(onsets, weights ?? Array(repeating: 1, count: onsets.count))
             .filter { $0.0 >= 0 }

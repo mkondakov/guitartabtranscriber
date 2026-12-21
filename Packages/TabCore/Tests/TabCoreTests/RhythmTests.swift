@@ -51,6 +51,42 @@ import Testing
         #expect(abs(estimate.bpm - 100) < 2, "got \(estimate.bpm)")
     }
 
+    /// Broken chords, `step` seconds apart: a bass note, then up the strings and back down.
+    private func brokenChords(step: Double, bassEvery: Int) -> [NoteEvent] {
+        (0..<128).map { i in
+            let time = 0.5 + Double(i) * step + jitter(i, amount: 0.008)
+            let place = i % bassEvery
+            return NoteEvent(start: time, end: time + 1, pitch: place == 0 ? 45 : 57 + 3 * min(place, bassEvery - place))
+        }
+    }
+
+    @Test(arguments: [4, 8])
+    func evenPickingWithBassOnEverySecondBeatIsHalfTempo(bassEvery: Int) throws {
+        let notes = brokenChords(step: 60 / 140.0, bassEvery: bassEvery)
+        let estimate = try #require(TempoEstimator().estimate(notes: notes))
+        #expect(abs(estimate.bpm - 70) < 1, "got \(estimate.bpm)")
+        #expect(estimate.offset <= notes[0].start + 0.02)
+        // The bass is on the beat.
+        let beats = (notes[0].start - estimate.offset) / (60 / estimate.bpm)
+        #expect(abs(beats - beats.rounded()) < 0.05)
+    }
+
+    @Test func fastTempoIsKeptWithoutAlternatingBass() throws {
+        // Bass on every third beat (a fast waltz) gives no reason to halve.
+        let waltz = try #require(TempoEstimator().estimate(notes: brokenChords(step: 60 / 150.0, bassEvery: 3)))
+        #expect(abs(waltz.bpm - 150) < 2, "got \(waltz.bpm)")
+    }
+
+    @Test func fastTempoIsKeptWhenBeatsAreSubdivided() throws {
+        // 140 BPM with bass on beats 1 and 3, and eighth notes in between: a real fast tempo.
+        let notes = brokenChords(step: 60 / 140.0, bassEvery: 4)
+        let between = (0..<127).map {
+            NoteEvent(start: 0.5 + (Double($0) + 0.5) * 60 / 140, end: 0.5 + (Double($0) + 1) * 60 / 140, pitch: 72, amplitude: 0.4)
+        }
+        let estimate = try #require(TempoEstimator().estimate(notes: notes + between))
+        #expect(abs(estimate.bpm - 140) < 2, "got \(estimate.bpm)")
+    }
+
     @Test func tooFewOnsetsGivesNil() {
         #expect(TempoEstimator().estimate(onsets: [0, 0.5, 1.0]) == nil)
     }

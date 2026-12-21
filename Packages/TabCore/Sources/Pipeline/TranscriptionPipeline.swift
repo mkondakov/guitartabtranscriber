@@ -35,6 +35,8 @@ public struct PipelineOptions: Sendable {
     /// Also mix Demucs' "other" stem into the guitar stem.
     public var includeOtherStem = false
     public var noteDetection = BasicPitchNoteDecoder.Parameters.guitar
+    /// Remove repeats of ringing strings and overtones from the detected notes.
+    public var cleanNotes = true
     public var arrangement = ArrangementSettings()
     /// Write the isolated guitar to this WAV file (optional).
     public var saveStemTo: URL?
@@ -95,7 +97,8 @@ public struct TranscriptionPipeline: Sendable {
                 try await cache.separator(models: models, includeOther: options.includeOtherStem)
             },
             transcriber: { options in
-                BasicPitchTranscriber(model: try await cache.basicPitchModel(models: models), parameters: options.noteDetection)
+                BasicPitchTranscriber(model: try await cache.basicPitchModel(models: models), parameters: options.noteDetection,
+                                      cleaner: options.cleanNotes ? NoteCleaner() : nil)
             }
         )
     }

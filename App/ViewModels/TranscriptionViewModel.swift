@@ -27,6 +27,8 @@ final class TranscriptionViewModel {
     var separateGuitar = true
     var includeOtherStem = false
     var noteDetection = BasicPitchNoteDecoderParameters.guitar
+    /// Remove repeats of ringing strings and overtones. Applies on the next run.
+    var cleanNotes = true
     /// Editing these re-arranges the existing notes immediately (no model re-run).
     var arrangement = ArrangementSettings() {
         didSet { if arrangement != oldValue { rearrange() } }
@@ -99,6 +101,7 @@ final class TranscriptionViewModel {
         options.separateGuitar = separateGuitar
         options.includeOtherStem = includeOtherStem
         options.noteDetection = noteDetection
+        options.cleanNotes = cleanNotes
         options.arrangement = arrangement
         if separateGuitar {
             options.saveStemTo = FileManager.default.temporaryDirectory

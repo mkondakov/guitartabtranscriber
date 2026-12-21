@@ -16,6 +16,7 @@ import YouTubeSource
 let usage = """
 usage: tab-cli <audio/video file | YouTube URL> [options]
   --no-separation     skip Demucs guitar isolation (solo guitar recordings)
+  --keep-all-notes    don't remove repeats of ringing strings and overtones
   --with-other        add Demucs' "other" stem to the guitar stem
   --bpm N             fixed tempo (default: estimate)
   --strategy NAME     \(FingeringStrategy.allCases.map(\.rawValue).joined(separator: " | "))
@@ -58,6 +59,7 @@ while !arguments.isEmpty {
     let flag = arguments.removeFirst()
     switch flag {
     case "--no-separation": options.separateGuitar = false
+    case "--keep-all-notes": options.cleanNotes = false
     case "--with-other": options.includeOtherStem = true
     case "--bpm": options.arrangement.bpm = Double(value(flag))
     case "--strategy":

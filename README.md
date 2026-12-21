@@ -79,7 +79,7 @@ The app target is a thin SwiftUI/MVVM layer. Everything else lives in the local 
 | `YouTubeSource` | `YouTubeAudioLoader`: best audio-only m4a stream, local extraction only (YouTubeKit's remote fallback is off), cached per video ID | YouTubeKit |
 | `Separation` | `DemucsGuitarSeparator`: HT-Demucs 6-stem → `guitar` stem (optionally + `other`), cancellable, with progress | DemucsMLX (vendored) → mlx-swift |
 | `DemucsMLX` | Vendored copy of [demucs-mlx-swift](https://github.com/kylehowells/demucs-mlx-swift) (MIT), with the Hugging Face download code removed so it needs only mlx-swift. See `Sources/DemucsMLX/VENDORED.md` | mlx-swift |
-| `Transcription` | `BasicPitchTranscriber` (Core ML runner, 2 s windows with overlap) + `BasicPitchNoteDecoder`, a faithful Swift port of Basic Pitch's note post-processing (onset peaks, inferred onsets, melodia trick, pitch bends) | Core ML |
+| `Transcription` | `BasicPitchTranscriber` (Core ML runner, 2 s windows with overlap) + `BasicPitchNoteDecoder`, a faithful Swift port of Basic Pitch's note post-processing (onset peaks, inferred onsets, melodia trick, pitch bends), then `NoteCleaner`, which checks notes against the audio and removes false repeats of ringing strings and overtones | Core ML |
 | `Fingering` | `ShapeEnumerator` (one note per string, max fret span), `FingeringOptimizer` (Viterbi over chord-shape candidates, with hand position carried across open strings), pluggable `FingeringCostModel`s, `TabArranger` (filter → tempo/grid → chords → fingering) | – |
 | `TabExport` | ASCII tab, Standard MIDI File, MusicXML with a TAB staff (string/fret) | – |
 | `Pipeline` | `TranscriptionPipeline` (load → separate → transcribe → arrange, per-stage progress, cancellation, injected stages), `ModelStore` | all of the above |
@@ -113,13 +113,15 @@ Third-party Swift packages: `mlx-swift` (MIT, Apple) and `YouTubeKit` (MIT). Not
 ## Tests
 
 ```bash
-cd Packages/TabCore && swift test                                   # 129 package tests (Swift Testing)
+cd Packages/TabCore && swift test                                   # 139 package tests (Swift Testing)
 xcodebuild -project GuitarTabTranscriber.xcodeproj -scheme GuitarTabTranscriber -destination 'platform=macOS' test   # 11 app tests
 ```
 
 What the tests cover:
 - Fingering: shape enumeration constraints, each strategy's behaviour, Viterbi against greedy, hand tracking across open strings, dropping unplayable notes.
 - Basic Pitch post-processing on synthetic tensors: windowing/unwrapping and frame times checked against the reference formulas, onset and melodia notes, inferred onsets, frequency limits, pitch bends.
+- Note cleaning on synthesized plucks: ringing strings and overtones removed; real repeats, octaves and strummed chords kept.
+- Tempo: slow picked patterns aren't read at double speed.
 - If the model is installed, the real Core ML Basic Pitch model on a synthesized arpeggio.
 - Audio decoding and resampling of generated WAV/AAC sine files.
 - Tempo estimation and quantization.
@@ -143,7 +145,7 @@ What the tests cover:
 
 - **Sandbox is off** (`ENABLE_APP_SANDBOX: NO`), so the app can read models from Application Support and download from YouTube. Before distributing: sandbox the app, add the network-client entitlement, and bundle or copy the models into the container.
 - **Rhythm**: one global tempo and a fixed 4/4 grid. No tempo changes, swing or time-signature detection. Tempo detection is weak on sparse or rubato material, so set BPM manually there.
-- **Transcription errors**: Basic Pitch sometimes adds octave or harmonic ghost notes and is weak on distorted guitar. The "Note sensitivity" slider only applies on the next run. Raw activations aren't cached yet, so changing thresholds re-runs the model.
+- **Transcription errors**: Basic Pitch adds repeats of ringing strings and overtones. "Remove false repeats" (on by default) takes most of them out, at the cost of some real notes, mainly quiet ones and octaves. It is also weak on distorted guitar. The "Note sensitivity" slider only applies on the next run. Raw activations aren't cached yet, so changing thresholds re-runs the model.
 - **Separation**: Demucs' guitar stem is good on rock/pop mixes but can miss clean or synth-like guitars; try "Include other stem" for those. Long songs take a lot of memory on 8 GB Macs.
 - **Techniques** (bends, slides, hammer-ons) aren't notated yet, although pitch bends are already extracted per note.
 - **YouTube** extraction depends on YouTube's private API and can break; it's pinned to a YouTubeKit main-branch revision. Audio is fetched with HTTP `Range` requests because YouTube throttles a plain GET to about playback speed. Timings are logged under subsystem `com.guitartabtranscriber`, category `YouTube`. Only download content you have the rights to.

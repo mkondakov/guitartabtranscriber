@@ -21,6 +21,8 @@ struct SettingsSection: View {
                 Slider(value: onsetSensitivity, in: 0...1)
             }
             .help("Lower onset threshold = more notes detected. Applies on the next run.")
+            Toggle("Remove false repeats", isOn: $model.cleanNotes)
+                .help("Leaves out ringing strings reported again without a new pluck, and overtones reported as notes. Applies on the next run.")
 
             Divider()
             Text("Tab").font(.headline).padding(.top, 4)

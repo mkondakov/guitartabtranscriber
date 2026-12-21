@@ -7,12 +7,18 @@ public final class BasicPitchTranscriber: NoteTranscribing, @unchecked Sendable 
     // MLModel prediction is thread-safe; the class is immutable after init.
     private let model: MLModel
     public let decoder: BasicPitchNoteDecoder
+    /// Checks the detected notes against the audio; nil keeps them all.
+    public let cleaner: NoteCleaner?
 
     public var inputSampleRate: Double { BasicPitchConstants.sampleRate }
 
-    public init(model: MLModel, parameters: BasicPitchNoteDecoder.Parameters = .guitar) {
+    public init(model: MLModel, parameters: BasicPitchNoteDecoder.Parameters = .guitar, cleaner: NoteCleaner? = NoteCleaner()) {
         self.model = model
+        var parameters = parameters
+        // The melodia trick adds notes without an onset; on ringing strings those are mostly false.
+        if cleaner != nil { parameters.melodiaTrick = false }
         self.decoder = BasicPitchNoteDecoder(parameters: parameters)
+        self.cleaner = cleaner
     }
 
     /// Loads `nmp.mlmodelc` from `directory`, compiling `nmp.mlpackage` there first if needed.
@@ -36,7 +42,9 @@ public final class BasicPitchTranscriber: NoteTranscribing, @unchecked Sendable 
 
     public func transcribe(_ audio: AudioSignal, progress: @escaping ProgressHandler) async throws -> [NoteEvent] {
         let output = try await predict(audio, progress: progress)
-        return decoder.notes(from: output)
+        let notes = decoder.notes(from: output)
+        guard let cleaner else { return notes }
+        return cleaner.clean(notes, audio: audio.downmixedToMono().channels[0], sampleRate: audio.sampleRate)
     }
 
     /// Raw network output for the whole signal (stitched windows).
