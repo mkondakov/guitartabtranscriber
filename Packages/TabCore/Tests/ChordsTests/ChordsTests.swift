@@ -139,6 +139,66 @@ private func names(_ notes: [NoteEvent], _ rate: ChordChangeRate = .perHalfBar) 
         #expect(tab.chords.first?.voicing?.description == "x02210")
     }
 
+    /// A tab column: (string 1...6, fret).
+    private func event(_ i: Int, _ positions: [(Int, Int)]) -> TabEvent {
+        TabEvent(time: Double(i) * 0.25, gridIndex: i, notes: positions.map { string, fret in
+            let position = TabPosition(string: string - 1, fret: fret)
+            return TabNote(note: NoteEvent(start: Double(i) * 0.25, end: Double(i) * 0.25 + 0.2, pitch: Instrument().pitch(at: position)), position: position)
+        })
+    }
+
+    /// Open D with B3, then G5 B6 e5: the Dm7 is held as xx0565, not as the open xx0211.
+    @Test func showsTheShapeTheTabPlays() {
+        let grip = [(1, 5), (2, 6), (3, 5)], thumb = [(2, 3), (4, 0)]
+        let events = [event(2, thumb), event(5, grip), event(7, thumb), event(9, grip), event(11, [(4, 0)]), event(14, grip)]
+        let open = ChordVoicing(frets: [1, 1, 2, 0, nil, nil])
+        let span = ChordSpan(start: 0, end: 2, gridIndex: 0, chord: Chord(root: 2, quality: .minor7), voicing: open)
+        let shown = PlayedShapes(instrument: Instrument(), grid: grid).apply(to: [span], events: events)
+        #expect(shown.map { "\($0.name) \($0.voicing!)" } == ["Dm7 xx0565"])
+    }
+
+    @Test func singleNotesGetOnlyAName() {
+        let span = ChordSpan(start: 0, end: 2, gridIndex: 0, chord: Chord(root: 2, quality: .minor7))
+        let shown = PlayedShapes(instrument: Instrument(), grid: grid).apply(to: [span], events: [event(0, [(1, 5)]), event(4, [(1, 13)])])
+        #expect(shown.map(\.name) == ["Dm7"])
+        #expect(shown[0].voicing == nil)
+    }
+
+    @Test func everyShapeIsOnTheStaff() {
+        let tab = arrange(bar([41, 51, 56, 60], 0) + bar([46, 50, 56, 60, 65], 1) + bar(openC, 2))
+        for chord in tab.chords {
+            let under = Set(tab.events.filter { $0.time >= chord.start - 0.01 && $0.time < chord.end - 0.01 }.flatMap(\.notes).map(\.position))
+            #expect(Set(chord.voicing!.positions).isSubset(of: under), "\(chord.name) \(chord.voicing!)")
+        }
+    }
+
+    @Test func alterationsAreNamed() {
+        let shapes = PlayedShapes(instrument: Instrument(), grid: grid)
+        func name(_ chord: Chord, _ frets: [Int?]) -> String { shapes.name(of: chord, shape: ChordVoicing(frets: frets.reversed())) }
+        #expect(name(Chord(root: 0, quality: .major), [nil, 3, 2, 0, 3, 0]) == "Cadd9")
+        #expect(name(Chord(root: 9, quality: .minor), [5, nil, 5, 5, 5, nil]) == "Am7")
+        #expect(name(Chord(root: 9, quality: .minor7), [5, nil, 5, 5, 5, 7]) == "Am9")
+        #expect(name(Chord(root: 9, quality: .minor), [nil, 0, 2, 2, 1, 0]) == "Am")
+        #expect(name(Chord(root: 2, quality: .major), [2, nil, 0, 2, 3, 2]) == "D/F#")
+        #expect(name(Chord(root: 0, quality: .halfDiminished), [nil, 3, 4, 3, 4, nil]) == "Cm7b5")
+        // x00232 has no B, so it can't be Bm7.
+        #expect(shapes.chord(for: ChordVoicing(frets: [2, 3, 2, 0, 0, nil]), detected: Chord(root: 11, quality: .minor7)) == Chord(root: 2, quality: .major))
+    }
+
+    /// Two grips under one chord aren't merged into a shape nobody holds.
+    @Test func gripsAreNotMixed() {
+        let a7 = [event(0, [(5, 0), (4, 2), (3, 2), (2, 2)]), event(1, [(1, 0), (2, 2)]), event(2, [(6, 3), (4, 5), (3, 2)])]
+        #expect(PlayedShapes(instrument: Instrument(), grid: grid).playedShape(for: Chord(root: 9, quality: .dominant7), events: a7)?.description == "x02220")
+    }
+
+    /// The same chord held at the nut and then up the neck gets a label for each position.
+    @Test func labelsAMoveUpTheNeck() {
+        let tab = arrange(bar(openAm, 0) + bar([57, 64, 69, 72, 76], 1))
+        #expect(tab.chords.count == 2)
+        #expect(tab.chords.first?.voicing?.description == "x02210")
+        #expect((tab.chords.last?.voicing?.lowestFret ?? 0) >= 4)
+    }
+
     @Test func tabUsesTheHeldShape() {
         // Fifth-position barre, picked one note at a time; without chords the tab drifts to open strings.
         let notes = arpeggio([45, 52, 57, 60, 64, 69], bar: 0)

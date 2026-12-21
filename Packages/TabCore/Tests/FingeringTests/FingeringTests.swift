@@ -170,6 +170,23 @@ private func slices(_ groups: [[Int]], spacing: Double = 0.5) -> [NoteGrouper.Sl
         #expect(tab.allNotes.allSatisfy { $0.position.fret == 0 })
     }
 
+    /// An open E shape sounds as G# with a capo on 4: same tab as without a capo, and nothing below the capo.
+    @Test(arguments: FingeringStrategy.allCases) func capoFretsAreRelativeAndNeverBelowIt(strategy: FingeringStrategy) {
+        func arrange(_ pitches: [Int], capo: Int) -> Tablature {
+            var settings = ArrangementSettings()
+            settings.bpm = 120
+            settings.strategy = strategy
+            settings.instrument.capo = capo
+            return TabArranger.arrange(pitches.map { NoteEvent(start: 0, end: 0.5, pitch: $0) }, settings: settings)
+        }
+        let openE = [40, 47, 52, 56, 59, 64]
+        let plain = arrange(openE, capo: 0), capoed = arrange(openE.map { $0 + 4 }, capo: 4)
+        #expect(capoed.allNotes.map(\.position) == plain.allNotes.map(\.position))
+        #expect(capoed.allNotes.allSatisfy { $0.position.fret >= 0 && capoed.instrument.pitch(at: $0.position) == $0.note.pitch })
+        // The nut's open low E is out of reach behind the capo.
+        #expect(arrange([40], capo: 4).droppedNotes.map(\.pitch) == [40])
+    }
+
     @Test func filtersQuietAndShortNotes() {
         var settings = ArrangementSettings()
         settings.bpm = 100

@@ -31,7 +31,7 @@ Turn on **Guess chords** in the settings (CLI: `--chords perBar|perHalfBar|perBe
   x02210
 ```
 
-The notes are then fingered from that shape. Names are relative to the capo, like the fret numbers; MIDI markers and MusicXML chord symbols use the sounding chord. It works from the detected notes, so check the result by ear. It doesn't write slash chords or ninths, and the bar lines come from a single estimated tempo.
+The shape is the one the tab plays under that chord, so jazz voicings and alterations show up as they are (`Dm7 xx0565`, `Cadd9`, `D/F#`), and a chord that moves up the neck gets a new label. When only one or two strings are played, a common shape is shown if it contains them, otherwise just the name. Names are relative to the capo, like the fret numbers; MIDI markers and MusicXML chord symbols use the sounding chord without added alterations. It works from the detected notes, so check the result by ear. The bar lines come from a single estimated tempo.
 
 ### Simplify / normalize tab (optional)
 
@@ -113,7 +113,7 @@ Third-party Swift packages: `mlx-swift` (MIT, Apple) and `YouTubeKit` (MIT). Not
 ## Tests
 
 ```bash
-cd Packages/TabCore && swift test                                   # 122 package tests (Swift Testing)
+cd Packages/TabCore && swift test                                   # 129 package tests (Swift Testing)
 xcodebuild -project GuitarTabTranscriber.xcodeproj -scheme GuitarTabTranscriber -destination 'platform=macOS' test   # 11 app tests
 ```
 

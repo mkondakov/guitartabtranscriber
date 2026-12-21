@@ -84,7 +84,8 @@ public enum TabArranger {
             let tabNotes = zip(solution.keptNotes[i], solution.shapes[i].positions).map { TabNote(note: $0, position: $1) }
             return TabEvent(time: slice.time, gridIndex: slice.gridIndex, notes: tabNotes)
         }
-        return Tablature(instrument: settings.instrument, grid: grid, events: events, droppedNotes: solution.droppedNotes, chords: chords)
+        return Tablature(instrument: settings.instrument, grid: grid, events: events, droppedNotes: solution.droppedNotes,
+                         chords: PlayedShapes(instrument: settings.instrument, grid: grid).apply(to: chords, events: events))
     }
 
     /// Positions of the chord held during each slice, so the tab agrees with the chord shapes.
