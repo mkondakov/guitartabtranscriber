@@ -1,5 +1,7 @@
 # Guitar Tab Transcriber
 
+<img src="docs/icon.png" width="128" alt="App icon">
+
 A native macOS app (SwiftUI) that turns a song into guitar tablature, fully offline:
 
 ```
@@ -19,6 +21,8 @@ open GuitarTabTranscriber.xcodeproj # build & run the GuitarTabTranscriber schem
 ```
 
 Requirements: Apple Silicon Mac, macOS 15+, Xcode 16+ (tested with Xcode 27.2), [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+
+The app icon is drawn in code: edit `scripts/make_icon.swift`, then run `swift scripts/make_icon.swift`.
 
 Command-line version of the same pipeline (useful for batch runs and debugging):
 

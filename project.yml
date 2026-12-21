@@ -37,6 +37,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.guitartabtranscriber.app
         PRODUCT_NAME: GuitarTabTranscriber
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon   # drawn by scripts/make_icon.swift
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Guitar Tab Transcriber
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.music
