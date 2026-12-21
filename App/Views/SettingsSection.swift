@@ -51,6 +51,15 @@ struct SettingsSection: View {
                 .padding(.leading, 18)
             }
 
+            Toggle("Simplify / normalize tab", isOn: $model.arrangement.simplification.isEnabled)
+                .help("Leaves out lone notes far from where the hand is, which are usually transcription errors.")
+            if model.arrangement.simplification.isEnabled {
+                Stepper("Largest jump: \(model.arrangement.simplification.maxJump) frets",
+                        value: $model.arrangement.simplification.maxJump, in: 4...15)
+                    .help("Lower = simpler tab. Chords and licks up the neck are kept.")
+                    .padding(.leading, 18)
+            }
+
             Toggle("Detect tempo", isOn: autoTempo)
             if let bpm = model.arrangement.bpm {
                 Stepper("Tempo: \(Int(bpm)) BPM", value: bpmBinding(default: bpm), in: 30...260, step: 1)

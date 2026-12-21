@@ -34,6 +34,12 @@ public struct FingeringOptimizer: Sendable {
         func cost(of shape: ChordShape, inSlice index: Int) -> Double {
             let own = costModel.shapeCost(shape)
             guard !preferred.isEmpty, !preferred[index].isEmpty else { return own }
+            // A note far from the chord breaks the grip, so the chord no longer helps.
+            let chordFrets = preferred[index].map(\.fret).filter { $0 > 0 }
+            if let low = chordFrets.min(), let high = chordFrets.max(),
+               shape.frettedFrets.contains(where: { $0 > low + constraints.maxFretSpan && $0 > high || $0 < high - constraints.maxFretSpan && $0 < low }) {
+                return own
+            }
             return own - chordShapeBonus * Double(shape.positions.count { preferred[index].contains($0) })
         }
 
@@ -65,25 +71,29 @@ public struct FingeringOptimizer: Sendable {
         // shapes (which have no position of their own) don't let the hand "teleport".
         var total = candidates[0].map { cost(of: $0, inSlice: sliceIndices[0]) }
         var hand: [Double?] = candidates[0].map(\.centroid)
+        // When that hand position was last fretted: open strings in between leave time to move.
+        var handTime = [TimeInterval](repeating: times[0], count: candidates[0].count)
         var back: [[Int]] = [Array(repeating: -1, count: candidates[0].count)]
         for i in 1..<candidates.count {
-            let gap = times[i] - times[i - 1]
             var next = [Double](repeating: .infinity, count: candidates[i].count)
             var nextHand = [Double?](repeating: nil, count: candidates[i].count)
+            var nextTime = [TimeInterval](repeating: times[i], count: candidates[i].count)
             var pointers = [Int](repeating: 0, count: candidates[i].count)
             for (j, shape) in candidates[i].enumerated() {
                 let own = cost(of: shape, inSlice: sliceIndices[i])
                 for k in candidates[i - 1].indices {
-                    let candidate = total[k] + costModel.transitionCost(fromHandPosition: hand[k], to: shape, timeGap: gap) + own
+                    let candidate = total[k] + costModel.transitionCost(fromHandPosition: hand[k], to: shape, timeGap: times[i] - handTime[k]) + own
                     if candidate < next[j] {
                         next[j] = candidate
                         pointers[j] = k
                         nextHand[j] = shape.centroid ?? hand[k]
+                        nextTime[j] = shape.centroid == nil ? handTime[k] : times[i]
                     }
                 }
             }
             total = next
             hand = nextHand
+            handTime = nextTime
             back.append(pointers)
         }
 

@@ -6,7 +6,8 @@ public protocol FingeringCostModel: Sendable {
     /// Cost of playing a shape in isolation.
     func shapeCost(_ shape: ChordShape) -> Double
     /// Cost of moving the fretting hand from `handPosition` (mean fret of the last fretted shape,
-    /// nil if nothing has been fretted yet) to `next`, `timeGap` seconds later.
+    /// nil if nothing has been fretted yet) to `next`, `timeGap` seconds after
+    /// that last fretted shape.
     /// Open-string shapes don't move the hand, so the optimizer carries the hand position across them.
     func transitionCost(fromHandPosition handPosition: Double?, to next: ChordShape, timeGap: TimeInterval) -> Double
 }
@@ -19,6 +20,10 @@ public struct WeightedCostModel: FingeringCostModel, Hashable {
     public var openString: Double = 0
     /// Cost per fret of span inside a shape (squared).
     public var span: Double = 0.5
+    /// Extra cost per fret of span beyond three (a real stretch).
+    public var stretch: Double = 2
+    /// Cost per fret above the fifth for each fretted note of a shape that also has open strings.
+    public var openMix: Double = 0.5
     /// Cost per skipped string inside a chord.
     public var stringGap: Double = 0
     /// Cost per fret of hand movement between consecutive shapes.
@@ -50,6 +55,10 @@ public struct WeightedCostModel: FingeringCostModel, Hashable {
             }
         }
         cost += span * Double(shape.span * shape.span)
+        cost += stretch * Double(max(0, shape.span - 3))
+        if shape.openCount > 0 {
+            for fret in shape.frettedFrets { cost += openMix * Double(max(0, fret - 5)) }
+        }
         if shape.positions.count > 1 { cost += stringGap * Double(shape.stringGaps) }
         return cost
     }
@@ -57,7 +66,7 @@ public struct WeightedCostModel: FingeringCostModel, Hashable {
     public func transitionCost(fromHandPosition handPosition: Double?, to next: ChordShape, timeGap: TimeInterval) -> Double {
         guard let a = handPosition, let b = next.centroid else { return 0 }
         // Fast passages make position shifts harder.
-        let urgency = timeGap < 0.2 ? 1.5 : 1.0
+        let urgency = min(3, max(1, 0.4 / max(timeGap, 0.01)))
         return movement * abs(a - b) * urgency
     }
 }

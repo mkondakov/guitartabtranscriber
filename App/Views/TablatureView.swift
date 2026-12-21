@@ -40,6 +40,10 @@ struct TablatureView: View {
                     stat("Unplayable", "\(tab.droppedNotes.count)")
                         .help("Notes outside the instrument's range or too many at once.")
                 }
+                if !tab.simplifiedNotes.isEmpty {
+                    stat("Simplified", "\(tab.simplifiedNotes.count)")
+                        .help("Unlikely notes left out by Simplify / normalize tab.")
+                }
             }
             Spacer()
         }

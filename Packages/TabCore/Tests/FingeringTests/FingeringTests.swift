@@ -111,6 +111,18 @@ private func slices(_ groups: [[Int]], spacing: Double = 0.5) -> [NoteGrouper.Sl
         #expect(result.keptNotes[0].count <= 6)
     }
 
+    /// G2 A3 G3 while an open A7 (x02020) is held: 3x70xx keeps the chord's open G but needs a
+    /// stretch from 3 to 7; 3x52xx has the same pitches under one hand.
+    @Test func heldChordDoesNotForceAStretch() {
+        let a7: Set = [TabPosition(string: 0, fret: 0), TabPosition(string: 1, fret: 2), TabPosition(string: 2, fret: 0),
+                       TabPosition(string: 3, fret: 2), TabPosition(string: 4, fret: 0)]
+        let input = slices([[59, 52], [43, 57, 55]], spacing: 0.2)
+        for preferred in [[], [a7, a7]] {
+            let result = FingeringOptimizer(instrument: guitar, costModel: FingeringStrategy.lowestPosition.costModel()).solve(input, preferred: preferred)
+            #expect(Set(result.shapes[1].positions) == [TabPosition(string: 5, fret: 3), TabPosition(string: 3, fret: 5), TabPosition(string: 2, fret: 2)])
+        }
+    }
+
     @Test func viterbiBeatsGreedyOnContext() {
         // C5 G4 C5 with an expensive hand shift. Greedy (cheapest shape per note) plays
         // G4 at e3 and jumps 8 → 3 → 8; the global optimum keeps the hand at fret 8 (G4 on B8).

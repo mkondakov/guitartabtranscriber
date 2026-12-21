@@ -48,6 +48,8 @@ public struct Tablature: Hashable, Sendable, Codable {
     public var events: [TabEvent]
     /// Notes that could not be placed on the instrument (out of range, or too many simultaneous notes).
     public var droppedNotes: [NoteEvent]
+    /// Notes left out because no one would play them there; empty unless simplification is on.
+    public var simplifiedNotes: [NoteEvent] = []
     /// Guessed chords in time order; empty unless chord guessing is on.
     public var chords: [ChordSpan]
 

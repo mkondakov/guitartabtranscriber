@@ -77,6 +77,18 @@ private struct ScriptedTranscriber: NoteTranscribing {
         #expect(!model.tabText.contains("022000"))
     }
 
+    @Test func simplifyingIsOptionalAndNeedsNoRerun() async throws {
+        let model = makeModel()
+        model.selectFile(URL(fileURLWithPath: "/tmp/song.wav"))
+        model.start()
+        await waitForCompletion(model)
+        let original = model.tabText
+        model.arrangement.simplification.isEnabled = true
+        // Nothing unusual in this riff, so nothing changes.
+        #expect(model.tabText == original)
+        #expect(model.tablature?.simplifiedNotes.isEmpty == true)
+    }
+
     @Test func youtubeLinkValidation() {
         let model = makeModel()
         #expect(!model.useYouTubeLink("not a link"))

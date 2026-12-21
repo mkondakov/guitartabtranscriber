@@ -83,6 +83,9 @@ public struct ASCIITabRenderer: Sendable {
         if !tab.droppedNotes.isEmpty {
             lines.append("(\(tab.droppedNotes.count) note(s) could not be placed on the instrument)")
         }
+        if !tab.simplifiedNotes.isEmpty {
+            lines.append("(simplified: \(tab.simplifiedNotes.count) unlikely note(s) left out)")
+        }
         return lines.joined(separator: "\n") + "\n"
     }
 }

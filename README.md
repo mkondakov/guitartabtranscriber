@@ -33,6 +33,10 @@ Turn on **Guess chords** in the settings (CLI: `--chords perBar|perHalfBar|perBe
 
 The notes are then fingered from that shape. Names are relative to the capo, like the fret numbers; MIDI markers and MusicXML chord symbols use the sounding chord. It works from the detected notes, so check the result by ear. It doesn't write slash chords or ninths, and the bar lines come from a single estimated tempo.
 
+### Simplify / normalize tab (optional)
+
+Leaves out lone notes far from where the hand is, such as a 17 between open chords; these are usually overtones the pitch tracker mistook for notes. Quick trips up the neck and back (one 16th note at a normal tempo) are first re-fingered where the hand already is, and only notes with no reachable position are left out. Chords and licks up the neck are kept. **Largest jump** (default 8 frets) sets how strict it is, and turning the option off brings every note back. CLI: `--simplify`, `--max-jump N`.
+
 The app icon is drawn in code: edit `scripts/make_icon.swift`, then run `swift scripts/make_icon.swift`.
 
 Command-line version of the same pipeline (useful for batch runs and debugging):
@@ -109,8 +113,8 @@ Third-party Swift packages: `mlx-swift` (MIT, Apple) and `YouTubeKit` (MIT). Not
 ## Tests
 
 ```bash
-cd Packages/TabCore && swift test                                   # 111 package tests (Swift Testing)
-xcodebuild -project GuitarTabTranscriber.xcodeproj -scheme GuitarTabTranscriber -destination 'platform=macOS' test   # 10 app tests
+cd Packages/TabCore && swift test                                   # 122 package tests (Swift Testing)
+xcodebuild -project GuitarTabTranscriber.xcodeproj -scheme GuitarTabTranscriber -destination 'platform=macOS' test   # 11 app tests
 ```
 
 What the tests cover:

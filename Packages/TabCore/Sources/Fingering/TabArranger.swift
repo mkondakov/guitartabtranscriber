@@ -20,6 +20,8 @@ public struct ArrangementSettings: Hashable, Sendable, Codable {
     public var minimumDuration: TimeInterval = 0
     /// Optional chord guessing (off by default).
     public var chords = ChordSettings()
+    /// Optional removal of unrealistic far-away notes (off by default).
+    public var simplification = SimplificationSettings()
 
     public init() {}
 }
@@ -46,6 +48,26 @@ public enum TabArranger {
     public static func arrange(_ notes: [NoteEvent], settings: ArrangementSettings) -> Tablature {
         let filtered = notes.filter { $0.amplitude >= settings.minimumAmplitude && $0.duration >= settings.minimumDuration }
         let grid = grid(for: filtered, settings: settings)
+        var tab = arrange(filtered, grid: grid, settings: settings)
+        guard settings.simplification.isEnabled else { return tab }
+
+        // Removing a note can change the fingering around it, so look again until nothing stands out.
+        let simplifier = TabSimplifier(
+            maxJump: settings.simplification.maxJump, instrument: settings.instrument, constraints: settings.constraints)
+        var kept = filtered
+        var removed: [NoteEvent] = []
+        for _ in 0..<5 {
+            let outliers = simplifier.outliers(in: tab.events)
+            if outliers.isEmpty { break }
+            removed += kept.filter(outliers.contains)
+            kept.removeAll(where: outliers.contains)
+            tab = arrange(kept, grid: grid, settings: settings)
+        }
+        tab.simplifiedNotes = removed.sorted { $0.start < $1.start }
+        return tab
+    }
+
+    private static func arrange(_ filtered: [NoteEvent], grid: BeatGrid, settings: ArrangementSettings) -> Tablature {
         let slices = NoteGrouper.slices(for: filtered, grid: grid)
         let optimizer = FingeringOptimizer(
             instrument: settings.instrument,
