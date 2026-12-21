@@ -1,0 +1,77 @@
+name: GuitarTabTranscriber
+options:
+  bundleIdPrefix: com.guitartabtranscriber
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  TabCore:
+    path: Packages/TabCore
+targets:
+  GuitarTabTranscriber:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+    dependencies:
+      - package: TabCore
+        product: Pipeline
+      - package: TabCore
+        product: TabCore
+      - package: TabCore
+        product: Fingering
+      - package: TabCore
+        product: TabExport
+      - package: TabCore
+        product: YouTubeSource
+      - package: TabCore
+        product: Playback
+      - package: TabCore
+        product: AudioInput
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.guitartabtranscriber.app
+        PRODUCT_NAME: GuitarTabTranscriber
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Guitar Tab Transcriber
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.music
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        # Not sandboxed in this first iteration: models live in ~/Library/Application Support
+        # and YouTube downloads need the network. See README.
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_PREVIEWS: YES
+  GuitarTabTranscriberTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: AppTests
+    dependencies:
+      - target: GuitarTabTranscriber
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.guitartabtranscriber.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/GuitarTabTranscriber.app/Contents/MacOS/GuitarTabTranscriber"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  GuitarTabTranscriber:
+    build:
+      targets:
+        GuitarTabTranscriber: all
+        GuitarTabTranscriberTests: [test]
+    test:
+      # Metal API validation aborts on GPU lifetime bugs, so SeparationGPUTests catches them.
+      environmentVariables:
+        MTL_DEBUG_LAYER: "1"
+      targets:
+        - GuitarTabTranscriberTests

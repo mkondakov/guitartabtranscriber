@@ -1,0 +1,61 @@
+import Foundation
+import TabCore
+
+/// Settings that turn note events into a tab. Changing these only re-runs this cheap step,
+/// not the neural models.
+public struct ArrangementSettings: Hashable, Sendable, Codable {
+    public var instrument = Instrument()
+    public var strategy: FingeringStrategy = .lowestPosition
+    /// Box start for `.fixedPosition`.
+    public var anchorFret = 5
+    public var constraints = FingeringConstraints()
+    /// Fixed tempo; nil = estimate from onsets.
+    public var bpm: Double?
+    public var stepsPerBeat = 4
+    public var beatsPerMeasure = 4
+    /// Notes quieter than this are ignored (0...1).
+    public var minimumAmplitude: Float = 0
+    /// Notes shorter than this are ignored (seconds).
+    public var minimumDuration: TimeInterval = 0
+
+    public init() {}
+}
+
+public enum TabArranger {
+    public static let fallbackBPM = 120.0
+
+    /// Beat grid from the settings, or from tempo estimation on the onsets.
+    public static func grid(for notes: [NoteEvent], settings: ArrangementSettings) -> BeatGrid {
+        let firstOnset = notes.map(\.start).min() ?? 0
+        if let bpm = settings.bpm {
+            // Put a downbeat on the first note.
+            return BeatGrid(bpm: bpm, offset: firstOnset, stepsPerBeat: settings.stepsPerBeat, beatsPerMeasure: settings.beatsPerMeasure)
+        }
+        let estimate = TempoEstimator().estimate(onsets: notes.map(\.start), weights: notes.map { Double($0.amplitude) })
+        return BeatGrid(
+            bpm: estimate?.bpm ?? fallbackBPM,
+            offset: estimate?.offset ?? firstOnset,
+            stepsPerBeat: settings.stepsPerBeat,
+            beatsPerMeasure: settings.beatsPerMeasure
+        )
+    }
+
+    public static func arrange(_ notes: [NoteEvent], settings: ArrangementSettings) -> Tablature {
+        let filtered = notes.filter { $0.amplitude >= settings.minimumAmplitude && $0.duration >= settings.minimumDuration }
+        let grid = grid(for: filtered, settings: settings)
+        let slices = NoteGrouper.slices(for: filtered, grid: grid)
+        let optimizer = FingeringOptimizer(
+            instrument: settings.instrument,
+            costModel: settings.strategy.costModel(anchorFret: settings.anchorFret),
+            constraints: settings.constraints
+        )
+        let solution = optimizer.solve(slices)
+
+        let events = solution.sliceIndices.indices.map { i in
+            let slice = slices[solution.sliceIndices[i]]
+            let tabNotes = zip(solution.keptNotes[i], solution.shapes[i].positions).map { TabNote(note: $0, position: $1) }
+            return TabEvent(time: slice.time, gridIndex: slice.gridIndex, notes: tabNotes)
+        }
+        return Tablature(instrument: settings.instrument, grid: grid, events: events, droppedNotes: solution.droppedNotes)
+    }
+}

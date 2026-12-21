@@ -1,0 +1,132 @@
+import Foundation
+import Testing
+@testable import TabCore
+
+@Suite struct BeatGridTests {
+    @Test func stepDurationAndIndexing() {
+        let grid = BeatGrid(bpm: 120, offset: 0.5, stepsPerBeat: 4)
+        #expect(grid.beatDuration == 0.5)
+        #expect(grid.stepDuration == 0.125)
+        #expect(grid.stepsPerMeasure == 16)
+        #expect(grid.gridIndex(for: 0.5) == 0)
+        #expect(grid.gridIndex(for: 0.56) == 0)
+        #expect(grid.gridIndex(for: 0.57) == 1)
+        #expect(grid.gridIndex(for: 0.4) == -1)
+        #expect(abs(grid.time(forGridIndex: 8) - 1.5) < 1e-9)
+    }
+
+    @Test func quantizeSnapsToNearestStep() {
+        let grid = BeatGrid(bpm: 100, offset: 0)
+        let step = grid.stepDuration // 0.15
+        #expect(abs(grid.quantize(step * 3 + 0.02) - step * 3) < 1e-9)
+        #expect(abs(grid.quantize(step * 3 - 0.07) - step * 3) < 1e-9)
+        #expect(grid.quantizedSteps(forDuration: 0.01) == 1)
+        #expect(grid.quantizedSteps(forDuration: step * 4.2) == 4)
+    }
+}
+
+@Suite struct TempoEstimatorTests {
+    /// Deterministic pseudo-random jitter.
+    private func jitter(_ i: Int, amount: Double) -> Double {
+        let x = sin(Double(i) * 12.9898) * 43758.5453
+        return (x - floor(x) - 0.5) * 2 * amount
+    }
+
+    @Test(arguments: [72.0, 96.0, 110.0, 128.0, 150.0])
+    func recoversTempoOfQuarterNotes(bpm: Double) throws {
+        let period = 60 / bpm
+        let onsets = (0..<32).map { 0.37 + Double($0) * period + jitter($0, amount: 0.01) }
+        let estimate = try #require(TempoEstimator().estimate(onsets: onsets))
+        #expect(abs(estimate.bpm - bpm) < 2, "estimated \(estimate.bpm) for \(bpm)")
+        // Offset lands on a beat: distance from first onset to offset is ~ a multiple of the period.
+        let phase = (onsets[0] - estimate.offset).truncatingRemainder(dividingBy: period)
+        #expect(min(phase, period - phase) < 0.03)
+        #expect(estimate.offset <= onsets[0] + 1e-6)
+    }
+
+    @Test func eighthNotesResolveToMusicalTempoNotDoubleTime() throws {
+        // 100 BPM eighths: autocorrelation is equally strong at 100 and 200 BPM; the prior picks 100.
+        let onsets = (0..<48).map { Double($0) * 0.3 }
+        let estimate = try #require(TempoEstimator().estimate(onsets: onsets))
+        #expect(abs(estimate.bpm - 100) < 2, "got \(estimate.bpm)")
+    }
+
+    @Test func tooFewOnsetsGivesNil() {
+        #expect(TempoEstimator().estimate(onsets: [0, 0.5, 1.0]) == nil)
+    }
+}
+
+@Suite struct NoteGrouperTests {
+    @Test func groupsNearlySimultaneousNotesIntoChords() {
+        let grid = BeatGrid(bpm: 120, offset: 0) // 0.125 s steps
+        let notes = [
+            NoteEvent(start: 0.00, end: 0.5, pitch: 40),
+            NoteEvent(start: 0.02, end: 0.5, pitch: 47),
+            NoteEvent(start: 0.01, end: 0.5, pitch: 52),
+            NoteEvent(start: 0.50, end: 1.0, pitch: 55),
+        ]
+        let slices = NoteGrouper.slices(for: notes, grid: grid)
+        #expect(slices.count == 2)
+        #expect(slices[0].notes.map(\.pitch) == [52, 47, 40]) // high to low
+        #expect(slices[0].gridIndex == 0)
+        #expect(slices[1].gridIndex == 4)
+    }
+
+    @Test func mergesDuplicatePitchesKeepingLouder() {
+        let grid = BeatGrid(bpm: 120)
+        let notes = [
+            NoteEvent(start: 0, end: 1, pitch: 60, amplitude: 0.3),
+            NoteEvent(start: 0.01, end: 1, pitch: 60, amplitude: 0.9),
+        ]
+        let slices = NoteGrouper.slices(for: notes, grid: grid)
+        #expect(slices.count == 1)
+        #expect(slices[0].notes.count == 1)
+        #expect(slices[0].notes[0].amplitude == 0.9)
+    }
+}
+
+@Suite struct InstrumentTests {
+    @Test func positionsForPitchInStandardTuning() {
+        let guitar = Instrument(tuning: .standard, capo: 0, fretCount: 22)
+        // E4 (64): open high e, B string fret 5, G fret 9, D fret 14, A fret 19 (low E would need 24)
+        let positions = guitar.positions(for: 64)
+        #expect(positions == [
+            TabPosition(string: 0, fret: 0), TabPosition(string: 1, fret: 5), TabPosition(string: 2, fret: 9),
+            TabPosition(string: 3, fret: 14), TabPosition(string: 4, fret: 19),
+        ])
+        #expect(guitar.positions(for: 39).isEmpty) // below low E
+        #expect(guitar.pitchRange == 40...86)
+    }
+
+    @Test func capoShiftsFretsAndRange() {
+        let guitar = Instrument(tuning: .standard, capo: 2, fretCount: 22)
+        #expect(guitar.positions(for: 40).isEmpty)
+        #expect(guitar.positions(for: 42).contains(TabPosition(string: 5, fret: 0)))
+        #expect(guitar.pitch(at: TabPosition(string: 5, fret: 3)) == 45)
+        #expect(guitar.maxRelativeFret == 20)
+    }
+
+    @Test func stringLabels() {
+        #expect(Tuning.standard.stringLabels == ["e", "B", "G", "D", "A", "E"])
+        #expect(Tuning.dropD.stringLabels == ["E", "B", "G", "D", "A", "D"])
+    }
+
+    @Test func pitchNames() {
+        #expect(PitchName.name(for: 60) == "C4")
+        #expect(PitchName.name(for: 40) == "E2")
+        #expect(PitchName.name(for: 61, withOctave: false) == "C#")
+        #expect(abs(PitchName.frequency(for: 69) - 440) < 1e-9)
+        #expect(abs(PitchName.midi(for: 82.4069) - 40) < 1e-3)
+    }
+}
+
+@Suite struct AudioSignalTests {
+    @Test func downmixAveragesChannels() {
+        let signal = AudioSignal(channels: [[1, 0, -1], [0, 1, 1]], sampleRate: 10)
+        #expect(signal.downmixedToMono().channels == [[0.5, 0.5, 0]])
+        #expect(signal.duration == 0.3)
+        #expect(signal.withChannelCount(2) == signal)
+        #expect(AudioSignal(mono: [1, 2], sampleRate: 1).withChannelCount(2).channels == [[1, 2], [1, 2]])
+        #expect(signal.peak == 1)
+    }
+}
